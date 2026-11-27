@@ -1,0 +1,1150 @@
+{
+  "account_id": "111122223333",
+  "assessor": "security-sonar-agentcore-assessor",
+  "domains": {
+    "1_inventory_and_supply_chain": {
+      "checks": {
+        "counts": {
+          "gateways": 1,
+          "memories": 1,
+          "policy_engines": 1,
+          "runtimes": 1
+        },
+        "unpinned_images": [
+          "claims-triage-agent(111122223333.dkr.ecr.us-east-1.amazonaws.com/agent:latest)"
+        ],
+        "unready_resources": []
+      },
+      "compliant": true,
+      "findings": [
+        {
+          "evidence": "runtimes=1, gateways=1, memories=1, policy_engines=1",
+          "id": "agentcore-asset-inventory",
+          "nist_ai_rmf": [
+            "GOVERN 1.6",
+            "MAP 1.1"
+          ],
+          "severity": "info",
+          "status": "pass",
+          "title": "AgentCore resources discovered and cataloged via bedrock-agentcore-control"
+        },
+        {
+          "evidence": "mutable_tags=['claims-triage-agent(111122223333.dkr.ecr.us-east-1.amazonaws.com/agent:latest)']",
+          "id": "runtime-immutable-image-digests",
+          "nist_ai_rmf": [
+            "GOVERN 1.4",
+            "GOVERN 6.1"
+          ],
+          "severity": "medium",
+          "status": "warn",
+          "title": "AgentCore runtime container images pinned to immutable @sha256 digests"
+        },
+        {
+          "evidence": "all discovered runtimes and gateways healthy",
+          "id": "agentcore-control-plane-health",
+          "nist_ai_rmf": [
+            "GOVERN 1.5",
+            "MANAGE 2.2"
+          ],
+          "severity": "info",
+          "status": "pass",
+          "title": "All discovered AgentCore runtimes and gateways are in READY/ACTIVE state"
+        }
+      ],
+      "nist_ai_rmf": {
+        "framework": "NIST AI RMF 1.0",
+        "functions": {
+          "GOVERN": {
+            "fail": 0,
+            "pass": 2,
+            "warn": 1
+          },
+          "MANAGE": {
+            "fail": 0,
+            "pass": 1,
+            "warn": 0
+          },
+          "MAP": {
+            "fail": 0,
+            "pass": 1,
+            "warn": 0
+          }
+        },
+        "subcategories": {
+          "GOVERN 1.4": {
+            "fail": 0,
+            "finding_ids": [
+              "runtime-immutable-image-digests"
+            ],
+            "pass": 0,
+            "warn": 1
+          },
+          "GOVERN 1.5": {
+            "fail": 0,
+            "finding_ids": [
+              "agentcore-control-plane-health"
+            ],
+            "pass": 1,
+            "warn": 0
+          },
+          "GOVERN 1.6": {
+            "fail": 0,
+            "finding_ids": [
+              "agentcore-asset-inventory"
+            ],
+            "pass": 1,
+            "warn": 0
+          },
+          "GOVERN 6.1": {
+            "fail": 0,
+            "finding_ids": [
+              "runtime-immutable-image-digests"
+            ],
+            "pass": 0,
+            "warn": 1
+          },
+          "MANAGE 2.2": {
+            "fail": 0,
+            "finding_ids": [
+              "agentcore-control-plane-health"
+            ],
+            "pass": 1,
+            "warn": 0
+          },
+          "MAP 1.1": {
+            "fail": 0,
+            "finding_ids": [
+              "agentcore-asset-inventory"
+            ],
+            "pass": 1,
+            "warn": 0
+          }
+        }
+      }
+    },
+    "2_identity_and_credentials": {
+      "checks": {
+        "iam_only_runtimes": [
+          "claims-triage-agent"
+        ],
+        "overprivileged_roles": [
+          "AgentCoreDemoAdminRole(AdministratorAccess)"
+        ],
+        "secret_env_leaks": [
+          "claims-triage-agent:VENDOR_API_KEY"
+        ],
+        "unauthenticated_gateways": []
+      },
+      "compliant": false,
+      "findings": [
+        {
+          "evidence": "flagged_keys=['claims-triage-agent:VENDOR_API_KEY']",
+          "id": "runtime-zero-raw-env-secrets",
+          "nist_ai_rmf": [
+            "MAP 4.2",
+            "MEASURE 2.7",
+            "MANAGE 3.1"
+          ],
+          "severity": "high",
+          "status": "fail",
+          "title": "AgentCore runtimes hold no secret-like env vars (use Identity Token Vault)"
+        },
+        {
+          "evidence": "all gateways enforce inbound auth",
+          "id": "gateway-inbound-auth-enforced",
+          "nist_ai_rmf": [
+            "GOVERN 2.1",
+            "MAP 4.2",
+            "MANAGE 1.3"
+          ],
+          "severity": "info",
+          "status": "pass",
+          "title": "All AgentCore Gateways enforce inbound authentication (authorizerType != NONE)"
+        },
+        {
+          "evidence": "iam_only_runtimes=['claims-triage-agent']",
+          "id": "runtime-jwt-authorizer-configured",
+          "nist_ai_rmf": [
+            "GOVERN 2.1",
+            "GOVERN 3.2"
+          ],
+          "severity": "low",
+          "status": "warn",
+          "title": "AgentCore Runtimes configure custom JWT/OIDC inbound authorizer (beyond IAM SigV4)"
+        },
+        {
+          "evidence": "checked_roles=2, overprivileged=['AgentCoreDemoAdminRole(AdministratorAccess)']",
+          "id": "iam-execution-roles-least-privilege",
+          "nist_ai_rmf": [
+            "GOVERN 2.1",
+            "MAP 4.2",
+            "MANAGE 1.3"
+          ],
+          "severity": "high",
+          "status": "fail",
+          "title": "AgentCore IAM execution roles avoid AdministratorAccess and wildcard *:* policies"
+        }
+      ],
+      "nist_ai_rmf": {
+        "framework": "NIST AI RMF 1.0",
+        "functions": {
+          "GOVERN": {
+            "fail": 1,
+            "pass": 1,
+            "warn": 1
+          },
+          "MANAGE": {
+            "fail": 2,
+            "pass": 1,
+            "warn": 0
+          },
+          "MAP": {
+            "fail": 2,
+            "pass": 1,
+            "warn": 0
+          },
+          "MEASURE": {
+            "fail": 1,
+            "pass": 0,
+            "warn": 0
+          }
+        },
+        "subcategories": {
+          "GOVERN 2.1": {
+            "fail": 1,
+            "finding_ids": [
+              "gateway-inbound-auth-enforced",
+              "runtime-jwt-authorizer-configured",
+              "iam-execution-roles-least-privilege"
+            ],
+            "pass": 1,
+            "warn": 1
+          },
+          "GOVERN 3.2": {
+            "fail": 0,
+            "finding_ids": [
+              "runtime-jwt-authorizer-configured"
+            ],
+            "pass": 0,
+            "warn": 1
+          },
+          "MANAGE 1.3": {
+            "fail": 1,
+            "finding_ids": [
+              "gateway-inbound-auth-enforced",
+              "iam-execution-roles-least-privilege"
+            ],
+            "pass": 1,
+            "warn": 0
+          },
+          "MANAGE 3.1": {
+            "fail": 1,
+            "finding_ids": [
+              "runtime-zero-raw-env-secrets"
+            ],
+            "pass": 0,
+            "warn": 0
+          },
+          "MAP 4.2": {
+            "fail": 2,
+            "finding_ids": [
+              "runtime-zero-raw-env-secrets",
+              "gateway-inbound-auth-enforced",
+              "iam-execution-roles-least-privilege"
+            ],
+            "pass": 1,
+            "warn": 0
+          },
+          "MEASURE 2.7": {
+            "fail": 1,
+            "finding_ids": [
+              "runtime-zero-raw-env-secrets"
+            ],
+            "pass": 0,
+            "warn": 0
+          }
+        }
+      }
+    },
+    "3_tool_gating_and_policy": {
+      "checks": {
+        "enforcing_gateways": [],
+        "gateways_without_policy_engine": [],
+        "log_only_gateways": [
+          "claims-mcp-gateway(LOG_ONLY)"
+        ],
+        "policy_engine_count": 1
+      },
+      "compliant": false,
+      "findings": [
+        {
+          "evidence": "enforcing=0, log_only=['claims-mcp-gateway(LOG_ONLY)'], unattached=[]",
+          "id": "gateway-policy-engine-attached",
+          "nist_ai_rmf": [
+            "MAP 2.1",
+            "MAP 3.5",
+            "MANAGE 1.3"
+          ],
+          "severity": "info",
+          "status": "pass",
+          "title": "Every AgentCore Gateway attaches a deterministic Cedar Policy Engine"
+        },
+        {
+          "evidence": "enforcing=[], non_enforcing=['claims-mcp-gateway(LOG_ONLY)']",
+          "id": "gateway-cedar-enforce-mode",
+          "nist_ai_rmf": [
+            "GOVERN 1.2",
+            "MANAGE 1.3",
+            "MANAGE 2.2"
+          ],
+          "severity": "high",
+          "status": "fail",
+          "title": "Attached Cedar Policy Engines run in ENFORCE mode (not LOG_ONLY)"
+        },
+        {
+          "evidence": "policy_engines=1",
+          "id": "cedar-policy-engines-provisioned",
+          "nist_ai_rmf": [
+            "GOVERN 1.3",
+            "MAP 2.2"
+          ],
+          "severity": "info",
+          "status": "pass",
+          "title": "Account provisions at least one active AgentCore Cedar Policy Engine"
+        }
+      ],
+      "nist_ai_rmf": {
+        "framework": "NIST AI RMF 1.0",
+        "functions": {
+          "GOVERN": {
+            "fail": 1,
+            "pass": 1,
+            "warn": 0
+          },
+          "MANAGE": {
+            "fail": 1,
+            "pass": 1,
+            "warn": 0
+          },
+          "MAP": {
+            "fail": 0,
+            "pass": 2,
+            "warn": 0
+          }
+        },
+        "subcategories": {
+          "GOVERN 1.2": {
+            "fail": 1,
+            "finding_ids": [
+              "gateway-cedar-enforce-mode"
+            ],
+            "pass": 0,
+            "warn": 0
+          },
+          "GOVERN 1.3": {
+            "fail": 0,
+            "finding_ids": [
+              "cedar-policy-engines-provisioned"
+            ],
+            "pass": 1,
+            "warn": 0
+          },
+          "MANAGE 1.3": {
+            "fail": 1,
+            "finding_ids": [
+              "gateway-policy-engine-attached",
+              "gateway-cedar-enforce-mode"
+            ],
+            "pass": 1,
+            "warn": 0
+          },
+          "MANAGE 2.2": {
+            "fail": 1,
+            "finding_ids": [
+              "gateway-cedar-enforce-mode"
+            ],
+            "pass": 0,
+            "warn": 0
+          },
+          "MAP 2.1": {
+            "fail": 0,
+            "finding_ids": [
+              "gateway-policy-engine-attached"
+            ],
+            "pass": 1,
+            "warn": 0
+          },
+          "MAP 2.2": {
+            "fail": 0,
+            "finding_ids": [
+              "cedar-policy-engines-provisioned"
+            ],
+            "pass": 1,
+            "warn": 0
+          },
+          "MAP 3.5": {
+            "fail": 0,
+            "finding_ids": [
+              "gateway-policy-engine-attached"
+            ],
+            "pass": 1,
+            "warn": 0
+          }
+        }
+      }
+    },
+    "4_isolation_network_and_memory": {
+      "checks": {
+        "kms_rotation_disabled": [],
+        "memories_excessive_ttl": [
+          "claims-session-memory(ttl=365d)"
+        ],
+        "memories_missing_cmk": [
+          "claims-session-memory"
+        ],
+        "public_runtimes": [
+          "claims-triage-agent(PUBLIC)"
+        ],
+        "vpc_runtimes": []
+      },
+      "compliant": false,
+      "findings": [
+        {
+          "evidence": "vpc_runtimes=0, public_runtimes=['claims-triage-agent(PUBLIC)']",
+          "id": "runtime-vpc-isolation",
+          "nist_ai_rmf": [
+            "MAP 4.2",
+            "MEASURE 2.7",
+            "MANAGE 1.3"
+          ],
+          "severity": "high",
+          "status": "fail",
+          "title": "AgentCore Runtimes run in private VPC mode (not PUBLIC network mode)"
+        },
+        {
+          "evidence": "memories=1, missing_cmk=['claims-session-memory']",
+          "id": "memory-cmk-encryption",
+          "nist_ai_rmf": [
+            "MAP 4.2",
+            "MEASURE 2.7",
+            "MANAGE 3.1"
+          ],
+          "severity": "high",
+          "status": "fail",
+          "title": "AgentCore Memory stores are encrypted with customer-managed KMS keys (CMKs)"
+        },
+        {
+          "evidence": "all checked CMKs have rotation enabled",
+          "id": "memory-kms-key-rotation",
+          "nist_ai_rmf": [
+            "MANAGE 3.1"
+          ],
+          "severity": "info",
+          "status": "pass",
+          "title": "Customer-managed KMS keys encrypting AgentCore Memory enable automatic rotation"
+        },
+        {
+          "evidence": "unbounded_ttl=['claims-session-memory(ttl=365d)']",
+          "id": "memory-bounded-retention-ttl",
+          "nist_ai_rmf": [
+            "MAP 4.2",
+            "MANAGE 2.3"
+          ],
+          "severity": "medium",
+          "status": "warn",
+          "title": "AgentCore Memory eventExpiryDuration is bounded (<= 90d)"
+        }
+      ],
+      "nist_ai_rmf": {
+        "framework": "NIST AI RMF 1.0",
+        "functions": {
+          "MANAGE": {
+            "fail": 2,
+            "pass": 1,
+            "warn": 1
+          },
+          "MAP": {
+            "fail": 2,
+            "pass": 0,
+            "warn": 1
+          },
+          "MEASURE": {
+            "fail": 2,
+            "pass": 0,
+            "warn": 0
+          }
+        },
+        "subcategories": {
+          "MANAGE 1.3": {
+            "fail": 1,
+            "finding_ids": [
+              "runtime-vpc-isolation"
+            ],
+            "pass": 0,
+            "warn": 0
+          },
+          "MANAGE 2.3": {
+            "fail": 0,
+            "finding_ids": [
+              "memory-bounded-retention-ttl"
+            ],
+            "pass": 0,
+            "warn": 1
+          },
+          "MANAGE 3.1": {
+            "fail": 1,
+            "finding_ids": [
+              "memory-cmk-encryption",
+              "memory-kms-key-rotation"
+            ],
+            "pass": 1,
+            "warn": 0
+          },
+          "MAP 4.2": {
+            "fail": 2,
+            "finding_ids": [
+              "runtime-vpc-isolation",
+              "memory-cmk-encryption",
+              "memory-bounded-retention-ttl"
+            ],
+            "pass": 0,
+            "warn": 1
+          },
+          "MEASURE 2.7": {
+            "fail": 2,
+            "finding_ids": [
+              "runtime-vpc-isolation",
+              "memory-cmk-encryption"
+            ],
+            "pass": 0,
+            "warn": 0
+          }
+        }
+      }
+    },
+    "5_safety_guardrails_and_evals": {
+      "checks": {
+        "grounding_guardrails": [],
+        "guardrail_count": 1,
+        "has_guardrails": true,
+        "pii_guardrails": [],
+        "prompt_attack_blocking": []
+      },
+      "compliant": false,
+      "findings": [
+        {
+          "evidence": "guardrails=1, prompt_attack_blocking=[]",
+          "id": "bedrock-guardrails-prompt-attack",
+          "nist_ai_rmf": [
+            "MEASURE 2.6",
+            "MEASURE 2.7",
+            "MANAGE 1.3"
+          ],
+          "severity": "high",
+          "status": "fail",
+          "title": "Amazon Bedrock Guardrails configured with PROMPT_ATTACK filter in BLOCK mode"
+        },
+        {
+          "evidence": "pii_guardrails=[]",
+          "id": "bedrock-guardrails-pii-protection",
+          "nist_ai_rmf": [
+            "MEASURE 2.7",
+            "MEASURE 2.10"
+          ],
+          "severity": "medium",
+          "status": "warn",
+          "title": "Amazon Bedrock Guardrails include PII / sensitive-information redaction rules"
+        },
+        {
+          "evidence": "grounding_guardrails=[], total_guardrails=1",
+          "id": "bedrock-guardrails-contextual-grounding",
+          "nist_ai_rmf": [
+            "MEASURE 2.5",
+            "MEASURE 2.6"
+          ],
+          "severity": "low",
+          "status": "warn",
+          "title": "Amazon Bedrock Guardrails include contextual grounding checks"
+        }
+      ],
+      "nist_ai_rmf": {
+        "framework": "NIST AI RMF 1.0",
+        "functions": {
+          "MANAGE": {
+            "fail": 1,
+            "pass": 0,
+            "warn": 0
+          },
+          "MEASURE": {
+            "fail": 1,
+            "pass": 0,
+            "warn": 2
+          }
+        },
+        "subcategories": {
+          "MANAGE 1.3": {
+            "fail": 1,
+            "finding_ids": [
+              "bedrock-guardrails-prompt-attack"
+            ],
+            "pass": 0,
+            "warn": 0
+          },
+          "MEASURE 2.10": {
+            "fail": 0,
+            "finding_ids": [
+              "bedrock-guardrails-pii-protection"
+            ],
+            "pass": 0,
+            "warn": 1
+          },
+          "MEASURE 2.5": {
+            "fail": 0,
+            "finding_ids": [
+              "bedrock-guardrails-contextual-grounding"
+            ],
+            "pass": 0,
+            "warn": 1
+          },
+          "MEASURE 2.6": {
+            "fail": 1,
+            "finding_ids": [
+              "bedrock-guardrails-prompt-attack",
+              "bedrock-guardrails-contextual-grounding"
+            ],
+            "pass": 0,
+            "warn": 1
+          },
+          "MEASURE 2.7": {
+            "fail": 1,
+            "finding_ids": [
+              "bedrock-guardrails-prompt-attack",
+              "bedrock-guardrails-pii-protection"
+            ],
+            "pass": 0,
+            "warn": 1
+          }
+        }
+      }
+    },
+    "6_audit_and_killswitch": {
+      "checks": {
+        "active_trails": [
+          "org-audit-trail"
+        ],
+        "enforcing_killswitch_gateways": [],
+        "validated_multi_region_trails": []
+      },
+      "compliant": false,
+      "findings": [
+        {
+          "evidence": "active_trails=['org-audit-trail'], validated_multi_region=[]",
+          "id": "cloudtrail-multi-region-validated",
+          "nist_ai_rmf": [
+            "MEASURE 2.8",
+            "MANAGE 4.1"
+          ],
+          "severity": "high",
+          "status": "fail",
+          "title": "Active multi-region CloudTrail trail with log-file integrity validation enabled"
+        },
+        {
+          "evidence": "enforcing_gateways=[] (supports immediate Cedar forbid disengagement)",
+          "id": "killswitch-deterministic-cedar-gate",
+          "nist_ai_rmf": [
+            "MANAGE 2.3",
+            "MANAGE 2.4",
+            "GOVERN 1.7"
+          ],
+          "severity": "medium",
+          "status": "warn",
+          "title": "Deterministic out-of-band kill switch available via ENFORCE Cedar Policy Engine"
+        }
+      ],
+      "nist_ai_rmf": {
+        "framework": "NIST AI RMF 1.0",
+        "functions": {
+          "GOVERN": {
+            "fail": 0,
+            "pass": 0,
+            "warn": 1
+          },
+          "MANAGE": {
+            "fail": 1,
+            "pass": 0,
+            "warn": 1
+          },
+          "MEASURE": {
+            "fail": 1,
+            "pass": 0,
+            "warn": 0
+          }
+        },
+        "subcategories": {
+          "GOVERN 1.7": {
+            "fail": 0,
+            "finding_ids": [
+              "killswitch-deterministic-cedar-gate"
+            ],
+            "pass": 0,
+            "warn": 1
+          },
+          "MANAGE 2.3": {
+            "fail": 0,
+            "finding_ids": [
+              "killswitch-deterministic-cedar-gate"
+            ],
+            "pass": 0,
+            "warn": 1
+          },
+          "MANAGE 2.4": {
+            "fail": 0,
+            "finding_ids": [
+              "killswitch-deterministic-cedar-gate"
+            ],
+            "pass": 0,
+            "warn": 1
+          },
+          "MANAGE 4.1": {
+            "fail": 1,
+            "finding_ids": [
+              "cloudtrail-multi-region-validated"
+            ],
+            "pass": 0,
+            "warn": 0
+          },
+          "MEASURE 2.8": {
+            "fail": 1,
+            "finding_ids": [
+              "cloudtrail-multi-region-validated"
+            ],
+            "pass": 0,
+            "warn": 0
+          }
+        }
+      }
+    }
+  },
+  "nist_ai_rmf_summary": {
+    "framework": "NIST AI RMF 1.0",
+    "functions": {
+      "GOVERN": {
+        "fail": 2,
+        "pass": 4,
+        "warn": 3
+      },
+      "MANAGE": {
+        "fail": 7,
+        "pass": 4,
+        "warn": 2
+      },
+      "MAP": {
+        "fail": 4,
+        "pass": 4,
+        "warn": 1
+      },
+      "MEASURE": {
+        "fail": 5,
+        "pass": 0,
+        "warn": 2
+      }
+    },
+    "non_passing_findings": [
+      {
+        "domain": "1_inventory_and_supply_chain",
+        "evidence": "mutable_tags=['claims-triage-agent(111122223333.dkr.ecr.us-east-1.amazonaws.com/agent:latest)']",
+        "id": "runtime-immutable-image-digests",
+        "nist_ai_rmf": [
+          "GOVERN 1.4",
+          "GOVERN 6.1"
+        ],
+        "severity": "medium",
+        "status": "warn",
+        "title": "AgentCore runtime container images pinned to immutable @sha256 digests"
+      },
+      {
+        "domain": "2_identity_and_credentials",
+        "evidence": "flagged_keys=['claims-triage-agent:VENDOR_API_KEY']",
+        "id": "runtime-zero-raw-env-secrets",
+        "nist_ai_rmf": [
+          "MAP 4.2",
+          "MEASURE 2.7",
+          "MANAGE 3.1"
+        ],
+        "severity": "high",
+        "status": "fail",
+        "title": "AgentCore runtimes hold no secret-like env vars (use Identity Token Vault)"
+      },
+      {
+        "domain": "2_identity_and_credentials",
+        "evidence": "iam_only_runtimes=['claims-triage-agent']",
+        "id": "runtime-jwt-authorizer-configured",
+        "nist_ai_rmf": [
+          "GOVERN 2.1",
+          "GOVERN 3.2"
+        ],
+        "severity": "low",
+        "status": "warn",
+        "title": "AgentCore Runtimes configure custom JWT/OIDC inbound authorizer (beyond IAM SigV4)"
+      },
+      {
+        "domain": "2_identity_and_credentials",
+        "evidence": "checked_roles=2, overprivileged=['AgentCoreDemoAdminRole(AdministratorAccess)']",
+        "id": "iam-execution-roles-least-privilege",
+        "nist_ai_rmf": [
+          "GOVERN 2.1",
+          "MAP 4.2",
+          "MANAGE 1.3"
+        ],
+        "severity": "high",
+        "status": "fail",
+        "title": "AgentCore IAM execution roles avoid AdministratorAccess and wildcard *:* policies"
+      },
+      {
+        "domain": "3_tool_gating_and_policy",
+        "evidence": "enforcing=[], non_enforcing=['claims-mcp-gateway(LOG_ONLY)']",
+        "id": "gateway-cedar-enforce-mode",
+        "nist_ai_rmf": [
+          "GOVERN 1.2",
+          "MANAGE 1.3",
+          "MANAGE 2.2"
+        ],
+        "severity": "high",
+        "status": "fail",
+        "title": "Attached Cedar Policy Engines run in ENFORCE mode (not LOG_ONLY)"
+      },
+      {
+        "domain": "4_isolation_network_and_memory",
+        "evidence": "vpc_runtimes=0, public_runtimes=['claims-triage-agent(PUBLIC)']",
+        "id": "runtime-vpc-isolation",
+        "nist_ai_rmf": [
+          "MAP 4.2",
+          "MEASURE 2.7",
+          "MANAGE 1.3"
+        ],
+        "severity": "high",
+        "status": "fail",
+        "title": "AgentCore Runtimes run in private VPC mode (not PUBLIC network mode)"
+      },
+      {
+        "domain": "4_isolation_network_and_memory",
+        "evidence": "memories=1, missing_cmk=['claims-session-memory']",
+        "id": "memory-cmk-encryption",
+        "nist_ai_rmf": [
+          "MAP 4.2",
+          "MEASURE 2.7",
+          "MANAGE 3.1"
+        ],
+        "severity": "high",
+        "status": "fail",
+        "title": "AgentCore Memory stores are encrypted with customer-managed KMS keys (CMKs)"
+      },
+      {
+        "domain": "4_isolation_network_and_memory",
+        "evidence": "unbounded_ttl=['claims-session-memory(ttl=365d)']",
+        "id": "memory-bounded-retention-ttl",
+        "nist_ai_rmf": [
+          "MAP 4.2",
+          "MANAGE 2.3"
+        ],
+        "severity": "medium",
+        "status": "warn",
+        "title": "AgentCore Memory eventExpiryDuration is bounded (<= 90d)"
+      },
+      {
+        "domain": "5_safety_guardrails_and_evals",
+        "evidence": "guardrails=1, prompt_attack_blocking=[]",
+        "id": "bedrock-guardrails-prompt-attack",
+        "nist_ai_rmf": [
+          "MEASURE 2.6",
+          "MEASURE 2.7",
+          "MANAGE 1.3"
+        ],
+        "severity": "high",
+        "status": "fail",
+        "title": "Amazon Bedrock Guardrails configured with PROMPT_ATTACK filter in BLOCK mode"
+      },
+      {
+        "domain": "5_safety_guardrails_and_evals",
+        "evidence": "pii_guardrails=[]",
+        "id": "bedrock-guardrails-pii-protection",
+        "nist_ai_rmf": [
+          "MEASURE 2.7",
+          "MEASURE 2.10"
+        ],
+        "severity": "medium",
+        "status": "warn",
+        "title": "Amazon Bedrock Guardrails include PII / sensitive-information redaction rules"
+      },
+      {
+        "domain": "5_safety_guardrails_and_evals",
+        "evidence": "grounding_guardrails=[], total_guardrails=1",
+        "id": "bedrock-guardrails-contextual-grounding",
+        "nist_ai_rmf": [
+          "MEASURE 2.5",
+          "MEASURE 2.6"
+        ],
+        "severity": "low",
+        "status": "warn",
+        "title": "Amazon Bedrock Guardrails include contextual grounding checks"
+      },
+      {
+        "domain": "6_audit_and_killswitch",
+        "evidence": "active_trails=['org-audit-trail'], validated_multi_region=[]",
+        "id": "cloudtrail-multi-region-validated",
+        "nist_ai_rmf": [
+          "MEASURE 2.8",
+          "MANAGE 4.1"
+        ],
+        "severity": "high",
+        "status": "fail",
+        "title": "Active multi-region CloudTrail trail with log-file integrity validation enabled"
+      },
+      {
+        "domain": "6_audit_and_killswitch",
+        "evidence": "enforcing_gateways=[] (supports immediate Cedar forbid disengagement)",
+        "id": "killswitch-deterministic-cedar-gate",
+        "nist_ai_rmf": [
+          "MANAGE 2.3",
+          "MANAGE 2.4",
+          "GOVERN 1.7"
+        ],
+        "severity": "medium",
+        "status": "warn",
+        "title": "Deterministic out-of-band kill switch available via ENFORCE Cedar Policy Engine"
+      }
+    ],
+    "subcategories": {
+      "GOVERN 1.2": {
+        "fail": 1,
+        "finding_ids": [
+          "gateway-cedar-enforce-mode"
+        ],
+        "pass": 0,
+        "warn": 0
+      },
+      "GOVERN 1.3": {
+        "fail": 0,
+        "finding_ids": [
+          "cedar-policy-engines-provisioned"
+        ],
+        "pass": 1,
+        "warn": 0
+      },
+      "GOVERN 1.4": {
+        "fail": 0,
+        "finding_ids": [
+          "runtime-immutable-image-digests"
+        ],
+        "pass": 0,
+        "warn": 1
+      },
+      "GOVERN 1.5": {
+        "fail": 0,
+        "finding_ids": [
+          "agentcore-control-plane-health"
+        ],
+        "pass": 1,
+        "warn": 0
+      },
+      "GOVERN 1.6": {
+        "fail": 0,
+        "finding_ids": [
+          "agentcore-asset-inventory"
+        ],
+        "pass": 1,
+        "warn": 0
+      },
+      "GOVERN 1.7": {
+        "fail": 0,
+        "finding_ids": [
+          "killswitch-deterministic-cedar-gate"
+        ],
+        "pass": 0,
+        "warn": 1
+      },
+      "GOVERN 2.1": {
+        "fail": 1,
+        "finding_ids": [
+          "gateway-inbound-auth-enforced",
+          "runtime-jwt-authorizer-configured",
+          "iam-execution-roles-least-privilege"
+        ],
+        "pass": 1,
+        "warn": 1
+      },
+      "GOVERN 3.2": {
+        "fail": 0,
+        "finding_ids": [
+          "runtime-jwt-authorizer-configured"
+        ],
+        "pass": 0,
+        "warn": 1
+      },
+      "GOVERN 6.1": {
+        "fail": 0,
+        "finding_ids": [
+          "runtime-immutable-image-digests"
+        ],
+        "pass": 0,
+        "warn": 1
+      },
+      "MANAGE 1.3": {
+        "fail": 4,
+        "finding_ids": [
+          "gateway-inbound-auth-enforced",
+          "iam-execution-roles-least-privilege",
+          "gateway-policy-engine-attached",
+          "gateway-cedar-enforce-mode",
+          "runtime-vpc-isolation",
+          "bedrock-guardrails-prompt-attack"
+        ],
+        "pass": 2,
+        "warn": 0
+      },
+      "MANAGE 2.2": {
+        "fail": 1,
+        "finding_ids": [
+          "agentcore-control-plane-health",
+          "gateway-cedar-enforce-mode"
+        ],
+        "pass": 1,
+        "warn": 0
+      },
+      "MANAGE 2.3": {
+        "fail": 0,
+        "finding_ids": [
+          "memory-bounded-retention-ttl",
+          "killswitch-deterministic-cedar-gate"
+        ],
+        "pass": 0,
+        "warn": 2
+      },
+      "MANAGE 2.4": {
+        "fail": 0,
+        "finding_ids": [
+          "killswitch-deterministic-cedar-gate"
+        ],
+        "pass": 0,
+        "warn": 1
+      },
+      "MANAGE 3.1": {
+        "fail": 2,
+        "finding_ids": [
+          "runtime-zero-raw-env-secrets",
+          "memory-cmk-encryption",
+          "memory-kms-key-rotation"
+        ],
+        "pass": 1,
+        "warn": 0
+      },
+      "MANAGE 4.1": {
+        "fail": 1,
+        "finding_ids": [
+          "cloudtrail-multi-region-validated"
+        ],
+        "pass": 0,
+        "warn": 0
+      },
+      "MAP 1.1": {
+        "fail": 0,
+        "finding_ids": [
+          "agentcore-asset-inventory"
+        ],
+        "pass": 1,
+        "warn": 0
+      },
+      "MAP 2.1": {
+        "fail": 0,
+        "finding_ids": [
+          "gateway-policy-engine-attached"
+        ],
+        "pass": 1,
+        "warn": 0
+      },
+      "MAP 2.2": {
+        "fail": 0,
+        "finding_ids": [
+          "cedar-policy-engines-provisioned"
+        ],
+        "pass": 1,
+        "warn": 0
+      },
+      "MAP 3.5": {
+        "fail": 0,
+        "finding_ids": [
+          "gateway-policy-engine-attached"
+        ],
+        "pass": 1,
+        "warn": 0
+      },
+      "MAP 4.2": {
+        "fail": 4,
+        "finding_ids": [
+          "runtime-zero-raw-env-secrets",
+          "gateway-inbound-auth-enforced",
+          "iam-execution-roles-least-privilege",
+          "runtime-vpc-isolation",
+          "memory-cmk-encryption",
+          "memory-bounded-retention-ttl"
+        ],
+        "pass": 1,
+        "warn": 1
+      },
+      "MEASURE 2.10": {
+        "fail": 0,
+        "finding_ids": [
+          "bedrock-guardrails-pii-protection"
+        ],
+        "pass": 0,
+        "warn": 1
+      },
+      "MEASURE 2.5": {
+        "fail": 0,
+        "finding_ids": [
+          "bedrock-guardrails-contextual-grounding"
+        ],
+        "pass": 0,
+        "warn": 1
+      },
+      "MEASURE 2.6": {
+        "fail": 1,
+        "finding_ids": [
+          "bedrock-guardrails-prompt-attack",
+          "bedrock-guardrails-contextual-grounding"
+        ],
+        "pass": 0,
+        "warn": 1
+      },
+      "MEASURE 2.7": {
+        "fail": 4,
+        "finding_ids": [
+          "runtime-zero-raw-env-secrets",
+          "runtime-vpc-isolation",
+          "memory-cmk-encryption",
+          "bedrock-guardrails-prompt-attack",
+          "bedrock-guardrails-pii-protection"
+        ],
+        "pass": 0,
+        "warn": 1
+      },
+      "MEASURE 2.8": {
+        "fail": 1,
+        "finding_ids": [
+          "cloudtrail-multi-region-validated"
+        ],
+        "pass": 0,
+        "warn": 0
+      }
+    },
+    "totals": {
+      "fail": 7,
+      "pass": 6,
+      "warn": 6
+    }
+  },
+  "ok": true,
+  "overall_compliant": false,
+  "region": "us-east-1",
+  "task": "assess-agentcore-posture"
+}
