@@ -1,6 +1,284 @@
 {
   "account_id": "111122223333",
   "assessor": "security-sonar-agentcore-assessor",
+  "control_catalog": {
+    "name": "Security Sonar Agent Platform Controls",
+    "version": "1.0"
+  },
+  "controls": [
+    {
+      "assessment": "partial",
+      "finding_ids": [
+        "agentcore-asset-inventory",
+        "agentcore-control-plane-health"
+      ],
+      "id": "SSC-01",
+      "manual_checks": [
+        "Each agent has a recorded autonomy level and a named human owner."
+      ],
+      "nist_ai_rmf": [
+        "GOVERN 1.6",
+        "MAP 1.1",
+        "MAP 1.5"
+      ],
+      "requires_manual_review": true,
+      "rmf_function": "MAP",
+      "status": "pass",
+      "title": "Inventory of every agent resource, with autonomy level and a named owner"
+    },
+    {
+      "assessment": "automated",
+      "finding_ids": [
+        "runtime-vpc-isolation",
+        "runtime-no-general-egress"
+      ],
+      "id": "SSC-02",
+      "manual_checks": [],
+      "nist_ai_rmf": [
+        "MAP 4.2"
+      ],
+      "requires_manual_review": false,
+      "rmf_function": "MAP",
+      "status": "fail",
+      "title": "Private network with no general internet egress"
+    },
+    {
+      "assessment": "automated",
+      "finding_ids": [
+        "runtime-zero-raw-env-secrets"
+      ],
+      "id": "SSC-03",
+      "manual_checks": [],
+      "nist_ai_rmf": [
+        "MAP 4.2",
+        "MANAGE 3.1"
+      ],
+      "requires_manual_review": false,
+      "rmf_function": "MAP",
+      "status": "fail",
+      "title": "No raw secrets in agent configuration; credentials held in a vault"
+    },
+    {
+      "assessment": "code-review",
+      "finding_ids": [
+        "gateway-inbound-auth-enforced",
+        "runtime-jwt-authorizer-configured"
+      ],
+      "id": "SSC-04",
+      "manual_checks": [
+        "Agent code takes the end user's identity only from a token the platform or the code itself has verified (signature, issuer, audience, expiry), never from the request body or an unchecked header."
+      ],
+      "nist_ai_rmf": [
+        "GOVERN 2.1",
+        "MAP 4.2"
+      ],
+      "requires_manual_review": true,
+      "rmf_function": "MAP",
+      "status": "warn",
+      "title": "End-user identity is verified, not claimed"
+    },
+    {
+      "assessment": "automated",
+      "finding_ids": [
+        "user-id-delegation-restricted"
+      ],
+      "id": "SSC-05",
+      "manual_checks": [],
+      "nist_ai_rmf": [
+        "GOVERN 2.1",
+        "MANAGE 1.3"
+      ],
+      "requires_manual_review": false,
+      "rmf_function": "MAP",
+      "status": "fail",
+      "title": "No caller-supplied user IDs where a signed user token is available"
+    },
+    {
+      "assessment": "automated",
+      "finding_ids": [
+        "gateway-policy-engine-attached",
+        "gateway-cedar-enforce-mode",
+        "cedar-policy-engines-provisioned"
+      ],
+      "id": "SSC-06",
+      "manual_checks": [],
+      "nist_ai_rmf": [
+        "GOVERN 1.2",
+        "MAP 3.5",
+        "MANAGE 1.3"
+      ],
+      "requires_manual_review": false,
+      "rmf_function": "MANAGE",
+      "status": "fail",
+      "title": "Tool-call policy engine attached and enforcing, not log-only"
+    },
+    {
+      "assessment": "partial",
+      "finding_ids": [
+        "runtime-reachable-only-via-gateway",
+        "gateway-targets-no-jwt-passthrough"
+      ],
+      "id": "SSC-07",
+      "manual_checks": [
+        "Each downstream API authorizes the end user, not just the gateway's service role."
+      ],
+      "nist_ai_rmf": [
+        "MAP 4.2",
+        "MANAGE 1.3"
+      ],
+      "requires_manual_review": true,
+      "rmf_function": "MANAGE",
+      "status": "warn",
+      "title": "No route around the policy gateway; scoped tokens, not passthrough"
+    },
+    {
+      "assessment": "partial",
+      "finding_ids": [
+        "iam-execution-roles-least-privilege"
+      ],
+      "id": "SSC-08",
+      "manual_checks": [
+        "Any code in the agent session can use the execution role; review each permission for what an attacker running code in the session could do with it."
+      ],
+      "nist_ai_rmf": [
+        "GOVERN 2.1",
+        "MANAGE 1.3"
+      ],
+      "requires_manual_review": true,
+      "rmf_function": "MANAGE",
+      "status": "fail",
+      "title": "Execution role scoped as if an attacker held it"
+    },
+    {
+      "assessment": "manual",
+      "finding_ids": [],
+      "id": "SSC-09",
+      "manual_checks": [
+        "Write or destructive tools require human approval or strict parameter or budget limits in the policy engine, not in the system prompt."
+      ],
+      "nist_ai_rmf": [
+        "GOVERN 3.2",
+        "MAP 3.5"
+      ],
+      "requires_manual_review": true,
+      "rmf_function": "MANAGE",
+      "status": "not_assessed",
+      "title": "Human approval or hard limits on destructive actions, enforced in policy"
+    },
+    {
+      "assessment": "automated",
+      "finding_ids": [
+        "bedrock-guardrails-prompt-attack",
+        "bedrock-guardrails-pii-protection",
+        "bedrock-guardrails-contextual-grounding"
+      ],
+      "id": "SSC-10",
+      "manual_checks": [],
+      "nist_ai_rmf": [
+        "MEASURE 2.6",
+        "MEASURE 2.7"
+      ],
+      "requires_manual_review": false,
+      "rmf_function": "MEASURE",
+      "status": "fail",
+      "title": "Prompt-attack filtering in blocking mode, with sensitive-data redaction"
+    },
+    {
+      "assessment": "partial",
+      "finding_ids": [
+        "memory-cmk-encryption",
+        "memory-kms-key-rotation",
+        "memory-bounded-retention-ttl"
+      ],
+      "id": "SSC-11",
+      "manual_checks": [
+        "Memory is isolated per tenant or per end user."
+      ],
+      "nist_ai_rmf": [
+        "MAP 4.2",
+        "MEASURE 2.7",
+        "MANAGE 2.3"
+      ],
+      "requires_manual_review": true,
+      "rmf_function": "MEASURE",
+      "status": "fail",
+      "title": "Agent memory encrypted with customer-managed keys, isolated, with expiry"
+    },
+    {
+      "assessment": "manual",
+      "finding_ids": [],
+      "id": "SSC-12",
+      "manual_checks": [
+        "Evaluations or regression tests run on production traces.",
+        "An engineer reads a sample of transcripts instead of trusting an automated pass rate."
+      ],
+      "nist_ai_rmf": [
+        "MEASURE 2.4",
+        "MEASURE 2.5"
+      ],
+      "requires_manual_review": true,
+      "rmf_function": "MEASURE",
+      "status": "not_assessed",
+      "title": "Evaluations on production traces, with human spot-checks"
+    },
+    {
+      "assessment": "partial",
+      "finding_ids": [
+        "runtime-immutable-image-digests"
+      ],
+      "id": "SSC-13",
+      "manual_checks": [
+        "Images are scanned and deployed through reviewed infrastructure code, not console edits."
+      ],
+      "nist_ai_rmf": [
+        "GOVERN 1.4",
+        "GOVERN 6.1"
+      ],
+      "requires_manual_review": true,
+      "rmf_function": "GOVERN",
+      "status": "warn",
+      "title": "Immutable, scanned artifacts deployed through reviewed infrastructure code"
+    },
+    {
+      "assessment": "partial",
+      "finding_ids": [
+        "cloudtrail-multi-region-validated",
+        "gateway-data-events-logged",
+        "execution-role-cannot-write-telemetry"
+      ],
+      "id": "SSC-14",
+      "manual_checks": [
+        "A recorder captures what the agent read and why it acted, stored where the agent's credentials cannot write."
+      ],
+      "nist_ai_rmf": [
+        "MEASURE 2.8",
+        "MANAGE 4.1"
+      ],
+      "requires_manual_review": true,
+      "rmf_function": "GOVERN",
+      "status": "fail",
+      "title": "An audit record the agent cannot write, covering what it read and why it acted"
+    },
+    {
+      "assessment": "partial",
+      "finding_ids": [
+        "killswitch-deterministic-cedar-gate"
+      ],
+      "id": "SSC-15",
+      "manual_checks": [
+        "A rehearsed runbook stops the agent on every path (gateway, direct invocation, execution-role permissions) and purges tainted memory without redeploying code."
+      ],
+      "nist_ai_rmf": [
+        "GOVERN 1.7",
+        "MANAGE 2.3",
+        "MANAGE 2.4"
+      ],
+      "requires_manual_review": true,
+      "rmf_function": "GOVERN",
+      "status": "warn",
+      "title": "A rehearsed kill switch covering every path, with memory purge"
+    }
+  ],
   "domains": {
     "1_inventory_and_supply_chain": {
       "checks": {
@@ -18,6 +296,7 @@
       "compliant": true,
       "findings": [
         {
+          "control_id": "SSC-01",
           "evidence": "runtimes=1, gateways=1, memories=1, policy_engines=1",
           "id": "agentcore-asset-inventory",
           "nist_ai_rmf": [
@@ -29,6 +308,7 @@
           "title": "AgentCore resources discovered and cataloged via bedrock-agentcore-control"
         },
         {
+          "control_id": "SSC-13",
           "evidence": "mutable_tags=['claims-triage-agent(111122223333.dkr.ecr.us-east-1.amazonaws.com/agent:latest)']",
           "id": "runtime-immutable-image-digests",
           "nist_ai_rmf": [
@@ -40,6 +320,7 @@
           "title": "AgentCore runtime container images pinned to immutable @sha256 digests"
         },
         {
+          "control_id": "SSC-01",
           "evidence": "all discovered runtimes and gateways healthy",
           "id": "agentcore-control-plane-health",
           "nist_ai_rmf": [
@@ -124,6 +405,13 @@
     },
     "2_identity_and_credentials": {
       "checks": {
+        "execution_roles_allowing_user_id_tokens": [
+          "AgentCoreDemoAdminRole(AdministratorAccess:bedrock-agentcore:GetWorkloadAccessTokenForUserId)",
+          "AgentCoreDemoAdminRole(AdministratorAccess:bedrock-agentcore:InvokeAgentRuntimeForUser)"
+        ],
+        "full_access_policy_holders": [
+          "role:AgentCoreDevConsoleRole"
+        ],
         "iam_only_runtimes": [
           "claims-triage-agent"
         ],
@@ -138,6 +426,7 @@
       "compliant": false,
       "findings": [
         {
+          "control_id": "SSC-03",
           "evidence": "flagged_keys=['claims-triage-agent:VENDOR_API_KEY']",
           "id": "runtime-zero-raw-env-secrets",
           "nist_ai_rmf": [
@@ -150,6 +439,7 @@
           "title": "AgentCore runtimes hold no secret-like env vars (use Identity Token Vault)"
         },
         {
+          "control_id": "SSC-04",
           "evidence": "all gateways enforce inbound auth",
           "id": "gateway-inbound-auth-enforced",
           "nist_ai_rmf": [
@@ -162,6 +452,7 @@
           "title": "All AgentCore Gateways enforce inbound authentication (authorizerType != NONE)"
         },
         {
+          "control_id": "SSC-04",
           "evidence": "iam_only_runtimes=['claims-triage-agent']",
           "id": "runtime-jwt-authorizer-configured",
           "nist_ai_rmf": [
@@ -173,6 +464,7 @@
           "title": "AgentCore Runtimes configure custom JWT/OIDC inbound authorizer (beyond IAM SigV4)"
         },
         {
+          "control_id": "SSC-08",
           "evidence": "checked_roles=2, overprivileged=['AgentCoreDemoAdminRole(AdministratorAccess)']",
           "id": "iam-execution-roles-least-privilege",
           "nist_ai_rmf": [
@@ -183,18 +475,30 @@
           "severity": "high",
           "status": "fail",
           "title": "AgentCore IAM execution roles avoid AdministratorAccess and wildcard *:* policies"
+        },
+        {
+          "control_id": "SSC-05",
+          "evidence": "execution_role_grants=['AgentCoreDemoAdminRole(AdministratorAccess:bedrock-agentcore:GetWorkloadAccessTokenForUserId)', 'AgentCoreDemoAdminRole(AdministratorAccess:bedrock-agentcore:InvokeAgentRuntimeForUser)'], BedrockAgentCoreFullAccess_attached_to=['role:AgentCoreDevConsoleRole'] (simplified IAM evaluation: Resource and Condition ignored)",
+          "id": "user-id-delegation-restricted",
+          "nist_ai_rmf": [
+            "GOVERN 2.1",
+            "MANAGE 1.3"
+          ],
+          "severity": "high",
+          "status": "fail",
+          "title": "No execution role or broad managed policy allows issuing tokens for caller-supplied user IDs (GetWorkloadAccessTokenForUserId, InvokeAgentRuntimeForUser)"
         }
       ],
       "nist_ai_rmf": {
         "framework": "NIST AI RMF 1.0",
         "functions": {
           "GOVERN": {
-            "fail": 1,
+            "fail": 2,
             "pass": 1,
             "warn": 1
           },
           "MANAGE": {
-            "fail": 2,
+            "fail": 3,
             "pass": 1,
             "warn": 0
           },
@@ -211,11 +515,12 @@
         },
         "subcategories": {
           "GOVERN 2.1": {
-            "fail": 1,
+            "fail": 2,
             "finding_ids": [
               "gateway-inbound-auth-enforced",
               "runtime-jwt-authorizer-configured",
-              "iam-execution-roles-least-privilege"
+              "iam-execution-roles-least-privilege",
+              "user-id-delegation-restricted"
             ],
             "pass": 1,
             "warn": 1
@@ -229,10 +534,11 @@
             "warn": 1
           },
           "MANAGE 1.3": {
-            "fail": 1,
+            "fail": 2,
             "finding_ids": [
               "gateway-inbound-auth-enforced",
-              "iam-execution-roles-least-privilege"
+              "iam-execution-roles-least-privilege",
+              "user-id-delegation-restricted"
             ],
             "pass": 1,
             "warn": 0
@@ -268,8 +574,15 @@
     },
     "3_tool_gating_and_policy": {
       "checks": {
+        "directly_invocable_runtimes": [
+          "claims-triage-agent(sigv4 without resource policy)"
+        ],
         "enforcing_gateways": [],
+        "gateway_restricted_runtimes": [],
         "gateways_without_policy_engine": [],
+        "jwt_passthrough_targets": [
+          "claims-mcp-gateway/claims-api"
+        ],
         "log_only_gateways": [
           "claims-mcp-gateway(LOG_ONLY)"
         ],
@@ -278,6 +591,7 @@
       "compliant": false,
       "findings": [
         {
+          "control_id": "SSC-06",
           "evidence": "enforcing=0, log_only=['claims-mcp-gateway(LOG_ONLY)'], unattached=[]",
           "id": "gateway-policy-engine-attached",
           "nist_ai_rmf": [
@@ -290,6 +604,7 @@
           "title": "Every AgentCore Gateway attaches a deterministic Cedar Policy Engine"
         },
         {
+          "control_id": "SSC-06",
           "evidence": "enforcing=[], non_enforcing=['claims-mcp-gateway(LOG_ONLY)']",
           "id": "gateway-cedar-enforce-mode",
           "nist_ai_rmf": [
@@ -302,6 +617,7 @@
           "title": "Attached Cedar Policy Engines run in ENFORCE mode (not LOG_ONLY)"
         },
         {
+          "control_id": "SSC-06",
           "evidence": "policy_engines=1",
           "id": "cedar-policy-engines-provisioned",
           "nist_ai_rmf": [
@@ -311,6 +627,30 @@
           "severity": "info",
           "status": "pass",
           "title": "Account provisions at least one active AgentCore Cedar Policy Engine"
+        },
+        {
+          "control_id": "SSC-07",
+          "evidence": "directly_invocable=['claims-triage-agent(sigv4 without resource policy)'], restricted=[]",
+          "id": "runtime-reachable-only-via-gateway",
+          "nist_ai_rmf": [
+            "MAP 4.2",
+            "MANAGE 1.3"
+          ],
+          "severity": "high",
+          "status": "warn",
+          "title": "Runtimes accept invocations only through their gateway (JWT allowedWorkloadConfiguration or SigV4 resource-policy Deny)"
+        },
+        {
+          "control_id": "SSC-07",
+          "evidence": "passthrough_targets=['claims-mcp-gateway/claims-api']",
+          "id": "gateway-targets-no-jwt-passthrough",
+          "nist_ai_rmf": [
+            "MAP 4.2",
+            "MANAGE 1.3"
+          ],
+          "severity": "medium",
+          "status": "warn",
+          "title": "Gateway targets use on-behalf-of exchange or scoped credentials, not JWT passthrough"
         }
       ],
       "nist_ai_rmf": {
@@ -324,12 +664,12 @@
           "MANAGE": {
             "fail": 1,
             "pass": 1,
-            "warn": 0
+            "warn": 2
           },
           "MAP": {
             "fail": 0,
             "pass": 2,
-            "warn": 0
+            "warn": 2
           }
         },
         "subcategories": {
@@ -353,10 +693,12 @@
             "fail": 1,
             "finding_ids": [
               "gateway-policy-engine-attached",
-              "gateway-cedar-enforce-mode"
+              "gateway-cedar-enforce-mode",
+              "runtime-reachable-only-via-gateway",
+              "gateway-targets-no-jwt-passthrough"
             ],
             "pass": 1,
-            "warn": 0
+            "warn": 2
           },
           "MANAGE 2.2": {
             "fail": 1,
@@ -389,6 +731,15 @@
             ],
             "pass": 1,
             "warn": 0
+          },
+          "MAP 4.2": {
+            "fail": 0,
+            "finding_ids": [
+              "runtime-reachable-only-via-gateway",
+              "gateway-targets-no-jwt-passthrough"
+            ],
+            "pass": 0,
+            "warn": 2
           }
         }
       }
@@ -405,11 +756,15 @@
         "public_runtimes": [
           "claims-triage-agent(PUBLIC)"
         ],
+        "runtimes_with_general_egress": [
+          "claims-triage-agent(PUBLIC network mode)"
+        ],
         "vpc_runtimes": []
       },
       "compliant": false,
       "findings": [
         {
+          "control_id": "SSC-02",
           "evidence": "vpc_runtimes=0, public_runtimes=['claims-triage-agent(PUBLIC)']",
           "id": "runtime-vpc-isolation",
           "nist_ai_rmf": [
@@ -422,6 +777,7 @@
           "title": "AgentCore Runtimes run in private VPC mode (not PUBLIC network mode)"
         },
         {
+          "control_id": "SSC-11",
           "evidence": "memories=1, missing_cmk=['claims-session-memory']",
           "id": "memory-cmk-encryption",
           "nist_ai_rmf": [
@@ -434,6 +790,7 @@
           "title": "AgentCore Memory stores are encrypted with customer-managed KMS keys (CMKs)"
         },
         {
+          "control_id": "SSC-11",
           "evidence": "all checked CMKs have rotation enabled",
           "id": "memory-kms-key-rotation",
           "nist_ai_rmf": [
@@ -444,6 +801,7 @@
           "title": "Customer-managed KMS keys encrypting AgentCore Memory enable automatic rotation"
         },
         {
+          "control_id": "SSC-11",
           "evidence": "unbounded_ttl=['claims-session-memory(ttl=365d)']",
           "id": "memory-bounded-retention-ttl",
           "nist_ai_rmf": [
@@ -453,18 +811,30 @@
           "severity": "medium",
           "status": "warn",
           "title": "AgentCore Memory eventExpiryDuration is bounded (<= 90d)"
+        },
+        {
+          "control_id": "SSC-02",
+          "evidence": "open_egress=['claims-triage-agent(PUBLIC network mode)']",
+          "id": "runtime-no-general-egress",
+          "nist_ai_rmf": [
+            "MAP 4.2",
+            "MANAGE 1.3"
+          ],
+          "severity": "high",
+          "status": "fail",
+          "title": "Runtimes have no general internet egress; data leaves only through approved paths"
         }
       ],
       "nist_ai_rmf": {
         "framework": "NIST AI RMF 1.0",
         "functions": {
           "MANAGE": {
-            "fail": 2,
+            "fail": 3,
             "pass": 1,
             "warn": 1
           },
           "MAP": {
-            "fail": 2,
+            "fail": 3,
             "pass": 0,
             "warn": 1
           },
@@ -476,9 +846,10 @@
         },
         "subcategories": {
           "MANAGE 1.3": {
-            "fail": 1,
+            "fail": 2,
             "finding_ids": [
-              "runtime-vpc-isolation"
+              "runtime-vpc-isolation",
+              "runtime-no-general-egress"
             ],
             "pass": 0,
             "warn": 0
@@ -501,11 +872,12 @@
             "warn": 0
           },
           "MAP 4.2": {
-            "fail": 2,
+            "fail": 3,
             "finding_ids": [
               "runtime-vpc-isolation",
               "memory-cmk-encryption",
-              "memory-bounded-retention-ttl"
+              "memory-bounded-retention-ttl",
+              "runtime-no-general-egress"
             ],
             "pass": 0,
             "warn": 1
@@ -533,6 +905,7 @@
       "compliant": false,
       "findings": [
         {
+          "control_id": "SSC-10",
           "evidence": "guardrails=1, prompt_attack_blocking=[]",
           "id": "bedrock-guardrails-prompt-attack",
           "nist_ai_rmf": [
@@ -545,6 +918,7 @@
           "title": "Amazon Bedrock Guardrails configured with PROMPT_ATTACK filter in BLOCK mode"
         },
         {
+          "control_id": "SSC-10",
           "evidence": "pii_guardrails=[]",
           "id": "bedrock-guardrails-pii-protection",
           "nist_ai_rmf": [
@@ -556,6 +930,7 @@
           "title": "Amazon Bedrock Guardrails include PII / sensitive-information redaction rules"
         },
         {
+          "control_id": "SSC-10",
           "evidence": "grounding_guardrails=[], total_guardrails=1",
           "id": "bedrock-guardrails-contextual-grounding",
           "nist_ai_rmf": [
@@ -633,11 +1008,17 @@
           "org-audit-trail"
         ],
         "enforcing_killswitch_gateways": [],
+        "execution_roles_with_telemetry_write": [
+          "AgentCoreDemoAdminRole(AdministratorAccess:logs:PutLogEvents)",
+          "AgentCoreDemoAdminRole(AdministratorAccess:xray:PutTraceSegments)"
+        ],
+        "trails_with_gateway_data_events": [],
         "validated_multi_region_trails": []
       },
       "compliant": false,
       "findings": [
         {
+          "control_id": "SSC-14",
           "evidence": "active_trails=['org-audit-trail'], validated_multi_region=[]",
           "id": "cloudtrail-multi-region-validated",
           "nist_ai_rmf": [
@@ -649,6 +1030,7 @@
           "title": "Active multi-region CloudTrail trail with log-file integrity validation enabled"
         },
         {
+          "control_id": "SSC-15",
           "evidence": "enforcing_gateways=[] (supports immediate Cedar forbid disengagement)",
           "id": "killswitch-deterministic-cedar-gate",
           "nist_ai_rmf": [
@@ -659,6 +1041,30 @@
           "severity": "medium",
           "status": "warn",
           "title": "Deterministic out-of-band kill switch available via ENFORCE Cedar Policy Engine"
+        },
+        {
+          "control_id": "SSC-14",
+          "evidence": "trails_with_gateway_data_events=[], gateways=1",
+          "id": "gateway-data-events-logged",
+          "nist_ai_rmf": [
+            "MEASURE 2.8",
+            "MANAGE 4.1"
+          ],
+          "severity": "medium",
+          "status": "warn",
+          "title": "CloudTrail records AgentCore Gateway data events (tool calls), which are off by default"
+        },
+        {
+          "control_id": "SSC-14",
+          "evidence": "telemetry_write_grants=['AgentCoreDemoAdminRole(AdministratorAccess:logs:PutLogEvents)', 'AgentCoreDemoAdminRole(AdministratorAccess:xray:PutTraceSegments)'] (platform logging may require some of these; keep an authoritative copy the role cannot write)",
+          "id": "execution-role-cannot-write-telemetry",
+          "nist_ai_rmf": [
+            "MEASURE 2.8",
+            "MANAGE 4.1"
+          ],
+          "severity": "medium",
+          "status": "warn",
+          "title": "Runtime execution roles cannot append to logs or traces; the audit record is written outside the agent's credentials"
         }
       ],
       "nist_ai_rmf": {
@@ -672,12 +1078,12 @@
           "MANAGE": {
             "fail": 1,
             "pass": 0,
-            "warn": 1
+            "warn": 3
           },
           "MEASURE": {
             "fail": 1,
             "pass": 0,
-            "warn": 0
+            "warn": 2
           }
         },
         "subcategories": {
@@ -708,18 +1114,22 @@
           "MANAGE 4.1": {
             "fail": 1,
             "finding_ids": [
-              "cloudtrail-multi-region-validated"
+              "cloudtrail-multi-region-validated",
+              "gateway-data-events-logged",
+              "execution-role-cannot-write-telemetry"
             ],
             "pass": 0,
-            "warn": 0
+            "warn": 2
           },
           "MEASURE 2.8": {
             "fail": 1,
             "finding_ids": [
-              "cloudtrail-multi-region-validated"
+              "cloudtrail-multi-region-validated",
+              "gateway-data-events-logged",
+              "execution-role-cannot-write-telemetry"
             ],
             "pass": 0,
-            "warn": 0
+            "warn": 2
           }
         }
       }
@@ -729,28 +1139,29 @@
     "framework": "NIST AI RMF 1.0",
     "functions": {
       "GOVERN": {
-        "fail": 2,
+        "fail": 3,
         "pass": 4,
         "warn": 3
       },
       "MANAGE": {
-        "fail": 7,
+        "fail": 9,
         "pass": 4,
-        "warn": 2
+        "warn": 6
       },
       "MAP": {
-        "fail": 4,
+        "fail": 5,
         "pass": 4,
-        "warn": 1
+        "warn": 3
       },
       "MEASURE": {
         "fail": 5,
         "pass": 0,
-        "warn": 2
+        "warn": 4
       }
     },
     "non_passing_findings": [
       {
+        "control_id": "SSC-13",
         "domain": "1_inventory_and_supply_chain",
         "evidence": "mutable_tags=['claims-triage-agent(111122223333.dkr.ecr.us-east-1.amazonaws.com/agent:latest)']",
         "id": "runtime-immutable-image-digests",
@@ -763,6 +1174,7 @@
         "title": "AgentCore runtime container images pinned to immutable @sha256 digests"
       },
       {
+        "control_id": "SSC-03",
         "domain": "2_identity_and_credentials",
         "evidence": "flagged_keys=['claims-triage-agent:VENDOR_API_KEY']",
         "id": "runtime-zero-raw-env-secrets",
@@ -776,6 +1188,7 @@
         "title": "AgentCore runtimes hold no secret-like env vars (use Identity Token Vault)"
       },
       {
+        "control_id": "SSC-04",
         "domain": "2_identity_and_credentials",
         "evidence": "iam_only_runtimes=['claims-triage-agent']",
         "id": "runtime-jwt-authorizer-configured",
@@ -788,6 +1201,7 @@
         "title": "AgentCore Runtimes configure custom JWT/OIDC inbound authorizer (beyond IAM SigV4)"
       },
       {
+        "control_id": "SSC-08",
         "domain": "2_identity_and_credentials",
         "evidence": "checked_roles=2, overprivileged=['AgentCoreDemoAdminRole(AdministratorAccess)']",
         "id": "iam-execution-roles-least-privilege",
@@ -801,6 +1215,20 @@
         "title": "AgentCore IAM execution roles avoid AdministratorAccess and wildcard *:* policies"
       },
       {
+        "control_id": "SSC-05",
+        "domain": "2_identity_and_credentials",
+        "evidence": "execution_role_grants=['AgentCoreDemoAdminRole(AdministratorAccess:bedrock-agentcore:GetWorkloadAccessTokenForUserId)', 'AgentCoreDemoAdminRole(AdministratorAccess:bedrock-agentcore:InvokeAgentRuntimeForUser)'], BedrockAgentCoreFullAccess_attached_to=['role:AgentCoreDevConsoleRole'] (simplified IAM evaluation: Resource and Condition ignored)",
+        "id": "user-id-delegation-restricted",
+        "nist_ai_rmf": [
+          "GOVERN 2.1",
+          "MANAGE 1.3"
+        ],
+        "severity": "high",
+        "status": "fail",
+        "title": "No execution role or broad managed policy allows issuing tokens for caller-supplied user IDs (GetWorkloadAccessTokenForUserId, InvokeAgentRuntimeForUser)"
+      },
+      {
+        "control_id": "SSC-06",
         "domain": "3_tool_gating_and_policy",
         "evidence": "enforcing=[], non_enforcing=['claims-mcp-gateway(LOG_ONLY)']",
         "id": "gateway-cedar-enforce-mode",
@@ -814,6 +1242,33 @@
         "title": "Attached Cedar Policy Engines run in ENFORCE mode (not LOG_ONLY)"
       },
       {
+        "control_id": "SSC-07",
+        "domain": "3_tool_gating_and_policy",
+        "evidence": "directly_invocable=['claims-triage-agent(sigv4 without resource policy)'], restricted=[]",
+        "id": "runtime-reachable-only-via-gateway",
+        "nist_ai_rmf": [
+          "MAP 4.2",
+          "MANAGE 1.3"
+        ],
+        "severity": "high",
+        "status": "warn",
+        "title": "Runtimes accept invocations only through their gateway (JWT allowedWorkloadConfiguration or SigV4 resource-policy Deny)"
+      },
+      {
+        "control_id": "SSC-07",
+        "domain": "3_tool_gating_and_policy",
+        "evidence": "passthrough_targets=['claims-mcp-gateway/claims-api']",
+        "id": "gateway-targets-no-jwt-passthrough",
+        "nist_ai_rmf": [
+          "MAP 4.2",
+          "MANAGE 1.3"
+        ],
+        "severity": "medium",
+        "status": "warn",
+        "title": "Gateway targets use on-behalf-of exchange or scoped credentials, not JWT passthrough"
+      },
+      {
+        "control_id": "SSC-02",
         "domain": "4_isolation_network_and_memory",
         "evidence": "vpc_runtimes=0, public_runtimes=['claims-triage-agent(PUBLIC)']",
         "id": "runtime-vpc-isolation",
@@ -827,6 +1282,7 @@
         "title": "AgentCore Runtimes run in private VPC mode (not PUBLIC network mode)"
       },
       {
+        "control_id": "SSC-11",
         "domain": "4_isolation_network_and_memory",
         "evidence": "memories=1, missing_cmk=['claims-session-memory']",
         "id": "memory-cmk-encryption",
@@ -840,6 +1296,7 @@
         "title": "AgentCore Memory stores are encrypted with customer-managed KMS keys (CMKs)"
       },
       {
+        "control_id": "SSC-11",
         "domain": "4_isolation_network_and_memory",
         "evidence": "unbounded_ttl=['claims-session-memory(ttl=365d)']",
         "id": "memory-bounded-retention-ttl",
@@ -852,6 +1309,20 @@
         "title": "AgentCore Memory eventExpiryDuration is bounded (<= 90d)"
       },
       {
+        "control_id": "SSC-02",
+        "domain": "4_isolation_network_and_memory",
+        "evidence": "open_egress=['claims-triage-agent(PUBLIC network mode)']",
+        "id": "runtime-no-general-egress",
+        "nist_ai_rmf": [
+          "MAP 4.2",
+          "MANAGE 1.3"
+        ],
+        "severity": "high",
+        "status": "fail",
+        "title": "Runtimes have no general internet egress; data leaves only through approved paths"
+      },
+      {
+        "control_id": "SSC-10",
         "domain": "5_safety_guardrails_and_evals",
         "evidence": "guardrails=1, prompt_attack_blocking=[]",
         "id": "bedrock-guardrails-prompt-attack",
@@ -865,6 +1336,7 @@
         "title": "Amazon Bedrock Guardrails configured with PROMPT_ATTACK filter in BLOCK mode"
       },
       {
+        "control_id": "SSC-10",
         "domain": "5_safety_guardrails_and_evals",
         "evidence": "pii_guardrails=[]",
         "id": "bedrock-guardrails-pii-protection",
@@ -877,6 +1349,7 @@
         "title": "Amazon Bedrock Guardrails include PII / sensitive-information redaction rules"
       },
       {
+        "control_id": "SSC-10",
         "domain": "5_safety_guardrails_and_evals",
         "evidence": "grounding_guardrails=[], total_guardrails=1",
         "id": "bedrock-guardrails-contextual-grounding",
@@ -889,6 +1362,7 @@
         "title": "Amazon Bedrock Guardrails include contextual grounding checks"
       },
       {
+        "control_id": "SSC-14",
         "domain": "6_audit_and_killswitch",
         "evidence": "active_trails=['org-audit-trail'], validated_multi_region=[]",
         "id": "cloudtrail-multi-region-validated",
@@ -901,6 +1375,7 @@
         "title": "Active multi-region CloudTrail trail with log-file integrity validation enabled"
       },
       {
+        "control_id": "SSC-15",
         "domain": "6_audit_and_killswitch",
         "evidence": "enforcing_gateways=[] (supports immediate Cedar forbid disengagement)",
         "id": "killswitch-deterministic-cedar-gate",
@@ -912,6 +1387,32 @@
         "severity": "medium",
         "status": "warn",
         "title": "Deterministic out-of-band kill switch available via ENFORCE Cedar Policy Engine"
+      },
+      {
+        "control_id": "SSC-14",
+        "domain": "6_audit_and_killswitch",
+        "evidence": "trails_with_gateway_data_events=[], gateways=1",
+        "id": "gateway-data-events-logged",
+        "nist_ai_rmf": [
+          "MEASURE 2.8",
+          "MANAGE 4.1"
+        ],
+        "severity": "medium",
+        "status": "warn",
+        "title": "CloudTrail records AgentCore Gateway data events (tool calls), which are off by default"
+      },
+      {
+        "control_id": "SSC-14",
+        "domain": "6_audit_and_killswitch",
+        "evidence": "telemetry_write_grants=['AgentCoreDemoAdminRole(AdministratorAccess:logs:PutLogEvents)', 'AgentCoreDemoAdminRole(AdministratorAccess:xray:PutTraceSegments)'] (platform logging may require some of these; keep an authoritative copy the role cannot write)",
+        "id": "execution-role-cannot-write-telemetry",
+        "nist_ai_rmf": [
+          "MEASURE 2.8",
+          "MANAGE 4.1"
+        ],
+        "severity": "medium",
+        "status": "warn",
+        "title": "Runtime execution roles cannot append to logs or traces; the audit record is written outside the agent's credentials"
       }
     ],
     "subcategories": {
@@ -964,11 +1465,12 @@
         "warn": 1
       },
       "GOVERN 2.1": {
-        "fail": 1,
+        "fail": 2,
         "finding_ids": [
           "gateway-inbound-auth-enforced",
           "runtime-jwt-authorizer-configured",
-          "iam-execution-roles-least-privilege"
+          "iam-execution-roles-least-privilege",
+          "user-id-delegation-restricted"
         ],
         "pass": 1,
         "warn": 1
@@ -990,17 +1492,21 @@
         "warn": 1
       },
       "MANAGE 1.3": {
-        "fail": 4,
+        "fail": 6,
         "finding_ids": [
           "gateway-inbound-auth-enforced",
           "iam-execution-roles-least-privilege",
+          "user-id-delegation-restricted",
           "gateway-policy-engine-attached",
           "gateway-cedar-enforce-mode",
+          "runtime-reachable-only-via-gateway",
+          "gateway-targets-no-jwt-passthrough",
           "runtime-vpc-isolation",
+          "runtime-no-general-egress",
           "bedrock-guardrails-prompt-attack"
         ],
         "pass": 2,
-        "warn": 0
+        "warn": 2
       },
       "MANAGE 2.2": {
         "fail": 1,
@@ -1041,10 +1547,12 @@
       "MANAGE 4.1": {
         "fail": 1,
         "finding_ids": [
-          "cloudtrail-multi-region-validated"
+          "cloudtrail-multi-region-validated",
+          "gateway-data-events-logged",
+          "execution-role-cannot-write-telemetry"
         ],
         "pass": 0,
-        "warn": 0
+        "warn": 2
       },
       "MAP 1.1": {
         "fail": 0,
@@ -1079,17 +1587,20 @@
         "warn": 0
       },
       "MAP 4.2": {
-        "fail": 4,
+        "fail": 5,
         "finding_ids": [
           "runtime-zero-raw-env-secrets",
           "gateway-inbound-auth-enforced",
           "iam-execution-roles-least-privilege",
+          "runtime-reachable-only-via-gateway",
+          "gateway-targets-no-jwt-passthrough",
           "runtime-vpc-isolation",
           "memory-cmk-encryption",
-          "memory-bounded-retention-ttl"
+          "memory-bounded-retention-ttl",
+          "runtime-no-general-egress"
         ],
         "pass": 1,
-        "warn": 1
+        "warn": 3
       },
       "MEASURE 2.10": {
         "fail": 0,
@@ -1131,20 +1642,23 @@
       "MEASURE 2.8": {
         "fail": 1,
         "finding_ids": [
-          "cloudtrail-multi-region-validated"
+          "cloudtrail-multi-region-validated",
+          "gateway-data-events-logged",
+          "execution-role-cannot-write-telemetry"
         ],
         "pass": 0,
-        "warn": 0
+        "warn": 2
       }
     },
     "totals": {
-      "fail": 7,
+      "fail": 9,
       "pass": 6,
-      "warn": 6
+      "warn": 10
     }
   },
   "ok": true,
   "overall_compliant": false,
   "region": "us-east-1",
+  "schema_version": "1.0",
   "task": "assess-agentcore-posture"
 }

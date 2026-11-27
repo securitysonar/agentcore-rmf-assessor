@@ -1,6 +1,6 @@
 [project]
 name = "agentcore-rmf-assessor"
-version = "0.1.0"
+version = "0.2.0"
 description = "Security Sonar read-only AWS Bedrock AgentCore assessor emitting NIST AI RMF 1.0 JSON findings"
 readme = "README.md"
 requires-python = ">=3.12"

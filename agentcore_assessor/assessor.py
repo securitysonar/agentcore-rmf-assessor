@@ -1,17 +1,24 @@
 """Read-only AWS Bedrock AgentCore assessor mapped to NIST AI RMF 1.0.
 
 Inspects 6 domains using strictly read-only boto3 calls (bedrock-agentcore-control,
-bedrock, iam, kms, cloudtrail, sts) and emits findings in Security Sonar's
-NIST AI RMF 1.0 JSON schema (see rmf.py).
+bedrock, iam, kms, cloudtrail, ec2, sts) and emits findings in Security Sonar's
+NIST AI RMF 1.0 JSON schema (see rmf.py). Every finding maps to a platform-neutral
+control in catalog.py; the output carries a per-control rollup.
 """
 
 from __future__ import annotations
 
+import fnmatch
+import json
 import re
 import time
+import urllib.parse
 from typing import Any, Protocol
 
+from agentcore_assessor.catalog import CATALOG_NAME, CATALOG_VERSION, rollup_controls
 from agentcore_assessor.rmf import attach_rmf, make_finding, rollup_domains, summarize_rmf
+
+SCHEMA_VERSION = "1.0"
 
 SECRET_ENV_KEY_RE = re.compile(
     r"(?i)(secret|password|passwd|api[_-]?key|access[_-]?key|private[_-]?key|token|bearer)"
@@ -21,6 +28,52 @@ SECRET_ENV_VAL_RE = re.compile(
     r"AIza[0-9A-Za-z_-]{35}|-----BEGIN [A-Z ]*PRIVATE KEY-----)"
 )
 MAX_RECOMMENDED_MEMORY_DAYS = 90
+
+# AWS managed policy that grants GetWorkloadAccessTokenForUserId among broad permissions
+# (AgentCore Developer Guide, IAM section).
+FULL_ACCESS_POLICY_ARN = "arn:aws:iam::aws:policy/BedrockAgentCoreFullAccess"
+# Actions that issue user-scoped credentials or accept a user ID the platform does not verify.
+USER_ID_ACTIONS = (
+    "bedrock-agentcore:GetWorkloadAccessTokenForUserId",
+    "bedrock-agentcore:InvokeAgentRuntimeForUser",
+)
+# Actions that let agent code append to its own operational record.
+TELEMETRY_WRITE_ACTIONS = (
+    "logs:PutLogEvents",
+    "xray:PutTraceSegments",
+)
+GATEWAY_DATA_EVENT_RESOURCE_TYPE = "AWS::BedrockAgentCore::Gateway"
+
+# Finding ID -> catalog control ID (catalog.py). Every finding must appear here.
+FINDING_CONTROLS: dict[str, str] = {
+    "agentcore-asset-inventory": "SSC-01",
+    "agentcore-control-plane-health": "SSC-01",
+    "runtime-vpc-isolation": "SSC-02",
+    "runtime-no-general-egress": "SSC-02",
+    "runtime-zero-raw-env-secrets": "SSC-03",
+    "gateway-inbound-auth-enforced": "SSC-04",
+    "runtime-jwt-authorizer-configured": "SSC-04",
+    "user-id-delegation-restricted": "SSC-05",
+    "gateway-policy-engine-attached": "SSC-06",
+    "gateway-cedar-enforce-mode": "SSC-06",
+    "cedar-policy-engines-provisioned": "SSC-06",
+    "runtime-reachable-only-via-gateway": "SSC-07",
+    "gateway-targets-no-jwt-passthrough": "SSC-07",
+    "iam-execution-roles-least-privilege": "SSC-08",
+    "bedrock-guardrails-prompt-attack": "SSC-10",
+    "bedrock-guardrails-pii-protection": "SSC-10",
+    "bedrock-guardrails-contextual-grounding": "SSC-10",
+    "memory-cmk-encryption": "SSC-11",
+    "memory-kms-key-rotation": "SSC-11",
+    "memory-bounded-retention-ttl": "SSC-11",
+    "runtime-immutable-image-digests": "SSC-13",
+    "cloudtrail-multi-region-validated": "SSC-14",
+    "gateway-data-events-logged": "SSC-14",
+    "execution-role-cannot-write-telemetry": "SSC-14",
+    "killswitch-deterministic-cedar-gate": "SSC-15",
+}
+
+RoleDocs = dict[str, list[tuple[str, dict[str, Any]]]]
 
 
 class AwsClients(Protocol):
@@ -88,6 +141,101 @@ def _policy_has_wildcard_admin(doc: dict[str, Any]) -> bool:
         if ("*" in actions) and ("*" in resources):
             return True
     return False
+
+
+def _as_list(value: Any) -> list[Any]:
+    if value is None:
+        return []
+    return value if isinstance(value, list) else [value]
+
+
+def _decode_policy_doc(doc: Any) -> dict[str, Any] | None:
+    """IAM returns policy documents as dicts via boto3, but may hand back URL-encoded JSON."""
+    if isinstance(doc, dict):
+        return doc
+    if isinstance(doc, str):
+        try:
+            loaded = json.loads(urllib.parse.unquote(doc))
+        except ValueError:
+            return None
+        return loaded if isinstance(loaded, dict) else None
+    return None
+
+
+def _action_matches(patterns: list[Any], action: str) -> bool:
+    return any(fnmatch.fnmatchcase(action.lower(), str(p).lower()) for p in patterns)
+
+
+def _doc_allows(doc: dict[str, Any], action: str) -> bool:
+    """True if the document allows `action` and no Deny statement in it covers the action.
+
+    Simplified evaluation: ignores Resource and Condition, so it errs toward reporting
+    an action as allowed. Treat a match as "review this", not proof of access.
+    """
+    allowed = False
+    for st in _as_list(doc.get("Statement")):
+        if not isinstance(st, dict):
+            continue
+        if "Action" in st:
+            covered = _action_matches(_as_list(st["Action"]), action)
+        elif "NotAction" in st:
+            covered = not _action_matches(_as_list(st["NotAction"]), action)
+        else:
+            covered = False
+        if not covered:
+            continue
+        if st.get("Effect") == "Deny":
+            return False
+        if st.get("Effect") == "Allow":
+            allowed = True
+    return allowed
+
+
+def _collect_role_policy_docs(aws: AwsClients, role_arns: list[str]) -> tuple[RoleDocs, list[str]]:
+    """Fetch every attached and inline policy document for each role (read-only IAM calls)."""
+    iam = aws.client("iam")
+    docs: RoleDocs = {}
+    errors: list[str] = []
+    for arn in role_arns:
+        role_name = _role_name_from_arn(arn)
+        role_docs: list[tuple[str, dict[str, Any]]] = []
+        attached, err = _safe_call(iam.list_attached_role_policies, RoleName=role_name)
+        if err:
+            errors.append(f"{role_name}: {err}")
+        for pol in (attached or {}).get("AttachedPolicies", []):
+            pol_arn = str(pol.get("PolicyArn", ""))
+            p_meta, p_err = _safe_call(iam.get_policy, PolicyArn=pol_arn)
+            ver_id = (p_meta or {}).get("Policy", {}).get("DefaultVersionId") if not p_err else None
+            if not ver_id:
+                continue
+            pv, pv_err = _safe_call(iam.get_policy_version, PolicyArn=pol_arn, VersionId=ver_id)
+            doc = _decode_policy_doc((pv or {}).get("PolicyVersion", {}).get("Document"))
+            if not pv_err and doc is not None:
+                role_docs.append((str(pol.get("PolicyName", pol_arn)), doc))
+        inline, in_err = _safe_call(iam.list_role_policies, RoleName=role_name)
+        for pname in (inline or {}).get("PolicyNames", []) if not in_err else []:
+            rp, rp_err = _safe_call(iam.get_role_policy, RoleName=role_name, PolicyName=pname)
+            doc = _decode_policy_doc((rp or {}).get("PolicyDocument"))
+            if not rp_err and doc is not None:
+                role_docs.append((f"inline:{pname}", doc))
+        docs[role_name] = role_docs
+    return docs, errors
+
+
+def _roles_allowing(role_docs: RoleDocs, actions: tuple[str, ...]) -> list[str]:
+    hits: list[str] = []
+    for role_name, policies in sorted(role_docs.items()):
+        for label, doc in policies:
+            for action in actions:
+                if _doc_allows(doc, action):
+                    hits.append(f"{role_name}({label}:{action})")
+    return hits
+
+
+def _runtime_role_arns(runtimes: list[dict[str, Any]]) -> list[str]:
+    return sorted(
+        {str(r["roleArn"]) for r in runtimes if isinstance(r.get("roleArn"), str) and r["roleArn"]}
+    )
 
 
 def _assess_inventory_and_supply_chain(
@@ -175,6 +323,7 @@ def _assess_identity_and_credentials(
     aws: AwsClients,
     runtimes: list[dict[str, Any]],
     gateways: list[dict[str, Any]],
+    runtime_role_docs: RoleDocs,
 ) -> dict[str, Any]:
     findings: list[dict[str, Any]] = []
     iam = aws.client("iam")
@@ -293,6 +442,42 @@ def _assess_identity_and_credentials(
         )
     )
 
+    # 4. Caller-supplied user-ID path: AgentCore issues user-scoped tokens for any user ID
+    #    passed to GetWorkloadAccessTokenForUserId / InvokeAgentRuntimeForUser without
+    #    verifying it. Flag execution roles that allow it (any code in the session can use
+    #    those credentials) and any principal holding the broad managed policy that grants it.
+    role_user_id_grants = _roles_allowing(runtime_role_docs, USER_ID_ACTIONS)
+    ents, ents_err = _safe_call(iam.list_entities_for_policy, PolicyArn=FULL_ACCESS_POLICY_ARN)
+    full_access_holders = sorted(
+        [f"role:{r.get('RoleName')}" for r in (ents or {}).get("PolicyRoles", [])]
+        + [f"user:{u.get('UserName')}" for u in (ents or {}).get("PolicyUsers", [])]
+        + [f"group:{g.get('GroupName')}" for g in (ents or {}).get("PolicyGroups", [])]
+    )
+    if role_user_id_grants:
+        uid_status: Any = "fail"
+        uid_sev: Any = "high"
+    elif full_access_holders:
+        uid_status, uid_sev = "warn", "high"
+    elif ents_err:
+        uid_status, uid_sev = "warn", "low"
+    else:
+        uid_status, uid_sev = "pass", "info"
+    findings.append(
+        make_finding(
+            "user-id-delegation-restricted",
+            "No execution role or broad managed policy allows issuing tokens for "
+            "caller-supplied user IDs (GetWorkloadAccessTokenForUserId, "
+            "InvokeAgentRuntimeForUser)",
+            uid_status,
+            uid_sev,
+            ["GOVERN 2.1", "MANAGE 1.3"],
+            f"execution_role_grants={role_user_id_grants}, "
+            f"BedrockAgentCoreFullAccess_attached_to={full_access_holders}"
+            + (f", error={ents_err}" if ents_err else "")
+            + " (simplified IAM evaluation: Resource and Condition ignored)",
+        )
+    )
+
     return attach_rmf(
         {
             "checks": {
@@ -300,6 +485,8 @@ def _assess_identity_and_credentials(
                 "unauthenticated_gateways": unauthed_gateways,
                 "iam_only_runtimes": unauthed_runtimes,
                 "overprivileged_roles": overprivileged,
+                "execution_roles_allowing_user_id_tokens": role_user_id_grants,
+                "full_access_policy_holders": full_access_holders,
             },
             "compliant": all(f["status"] != "fail" for f in findings),
         },
@@ -307,11 +494,43 @@ def _assess_identity_and_credentials(
     )
 
 
+def _runtime_gateway_restriction(ac: Any, rt: dict[str, Any]) -> tuple[str, str]:
+    """Return (state, detail): state is restricted | unrestricted | unknown."""
+    jwt = (rt.get("authorizerConfiguration") or {}).get("customJWTAuthorizer")
+    if jwt:
+        awc = jwt.get("allowedWorkloadConfiguration") or {}
+        if awc.get("hostingEnvironments") or awc.get("workloadIdentities"):
+            return "restricted", "jwt allowedWorkloadConfiguration"
+        return "unrestricted", "jwt authorizer without allowedWorkloadConfiguration"
+    arn = rt.get("agentRuntimeArn")
+    if not arn:
+        return "unknown", "no agentRuntimeArn"
+    resp, err = _safe_call(ac.get_resource_policy, resourceArn=arn)
+    if err:
+        if "ResourceNotFound" in err:
+            return "unrestricted", "sigv4 without resource policy"
+        return "unknown", f"resource policy unreadable: {err}"
+    doc = _decode_policy_doc((resp or {}).get("policy"))
+    if doc is None:
+        return "unrestricted", "sigv4 without resource policy"
+    for st in _as_list(doc.get("Statement")):
+        if (
+            isinstance(st, dict)
+            and st.get("Effect") == "Deny"
+            and _action_matches(_as_list(st.get("Action")), "bedrock-agentcore:InvokeAgentRuntime")
+        ):
+            return "restricted", "sigv4 resource policy with Deny on InvokeAgentRuntime"
+    return "unrestricted", "sigv4 resource policy without Deny on InvokeAgentRuntime"
+
+
 def _assess_tool_gating_and_policy(
+    aws: AwsClients,
+    runtimes: list[dict[str, Any]],
     gateways: list[dict[str, Any]],
     policy_engines: list[dict[str, Any]],
 ) -> dict[str, Any]:
     findings: list[dict[str, Any]] = []
+    ac = aws.client("bedrock-agentcore-control")
 
     no_engine: list[str] = []
     log_only: list[str] = []
@@ -364,6 +583,82 @@ def _assess_tool_gating_and_policy(
         )
     )
 
+    # Gateway bypass: AWS warns a caller who reaches the runtime directly bypasses the
+    # gateway's policies, guardrails, and interceptors entirely.
+    unrestricted_rt: list[str] = []
+    unknown_rt: list[str] = []
+    restricted_rt: list[str] = []
+    for rt in runtimes:
+        name = rt.get("agentRuntimeName") or rt.get("agentRuntimeId", "unknown")
+        state, detail = _runtime_gateway_restriction(ac, rt)
+        bucket = {"restricted": restricted_rt, "unrestricted": unrestricted_rt}.get(
+            state, unknown_rt
+        )
+        bucket.append(f"{name}({detail})")
+    if not runtimes:
+        bypass_status: Any = "pass"
+        bypass_sev: Any = "info"
+        bypass_ev = "no runtimes"
+    elif not gateways:
+        bypass_status, bypass_sev = "warn", "high"
+        bypass_ev = "no gateway fronts the runtimes; callers invoke runtimes directly"
+    elif unrestricted_rt:
+        bypass_status, bypass_sev = "warn", "high"
+        bypass_ev = f"directly_invocable={unrestricted_rt}, restricted={restricted_rt}"
+    elif unknown_rt:
+        bypass_status, bypass_sev = "warn", "low"
+        bypass_ev = f"unknown={unknown_rt}, restricted={restricted_rt}"
+    else:
+        bypass_status, bypass_sev = "pass", "info"
+        bypass_ev = f"restricted={restricted_rt}"
+    findings.append(
+        make_finding(
+            "runtime-reachable-only-via-gateway",
+            "Runtimes accept invocations only through their gateway "
+            "(JWT allowedWorkloadConfiguration or SigV4 resource-policy Deny)",
+            bypass_status,
+            bypass_sev,
+            ["MAP 4.2", "MANAGE 1.3"],
+            bypass_ev,
+        )
+    )
+
+    # Outbound: token passthrough replays the caller's token to the target; AWS recommends
+    # on-behalf-of token exchange instead for production.
+    passthrough: list[str] = []
+    target_errors: list[str] = []
+    for gw in gateways:
+        gid = gw.get("gatewayId")
+        gname = gw.get("name") or gid or "unknown"
+        targets, t_err = _safe_call(
+            _paginate_list, ac.list_gateway_targets, "items", gatewayIdentifier=gid
+        )
+        if t_err:
+            target_errors.append(f"{gname}: {t_err}")
+            continue
+        for tgt in targets or []:
+            detail, d_err = _safe_call(
+                ac.get_gateway_target, gatewayIdentifier=gid, targetId=tgt.get("targetId")
+            )
+            if d_err:
+                target_errors.append(f"{gname}/{tgt.get('name')}: {d_err}")
+                continue
+            for cpc in (detail or {}).get("credentialProviderConfigurations", []):
+                if str(cpc.get("credentialProviderType", "")).upper() == "JWT_PASSTHROUGH":
+                    passthrough.append(f"{gname}/{tgt.get('name') or tgt.get('targetId')}")
+    pt_status: Any = "warn" if passthrough or target_errors else "pass"
+    findings.append(
+        make_finding(
+            "gateway-targets-no-jwt-passthrough",
+            "Gateway targets use on-behalf-of exchange or scoped credentials, not JWT passthrough",
+            pt_status,
+            "medium" if passthrough else ("low" if target_errors else "info"),
+            ["MAP 4.2", "MANAGE 1.3"],
+            f"passthrough_targets={passthrough}"
+            + (f", errors={target_errors}" if target_errors else ""),
+        )
+    )
+
     return attach_rmf(
         {
             "checks": {
@@ -371,6 +666,9 @@ def _assess_tool_gating_and_policy(
                 "log_only_gateways": log_only,
                 "gateways_without_policy_engine": no_engine,
                 "policy_engine_count": len(policy_engines),
+                "directly_invocable_runtimes": unrestricted_rt,
+                "gateway_restricted_runtimes": restricted_rt,
+                "jwt_passthrough_targets": passthrough,
             },
             "compliant": all(f["status"] != "fail" for f in findings),
         },
@@ -465,11 +763,81 @@ def _assess_isolation_network_and_memory(
         )
     )
 
+    # 3. No general internet egress: a VPC runtime has general egress when a subnet routes
+    #    0.0.0.0/0 (or ::/0) to an internet or NAT gateway AND a security group allows all
+    #    outbound traffic to anywhere. PUBLIC-mode runtimes have internet egress by design.
+    ec2 = aws.client("ec2")
+    open_egress: list[str] = [f"{p.split('(')[0]}(PUBLIC network mode)" for p in public_runtimes]
+    egress_unknown: list[str] = []
+    for rt in runtimes:
+        name = rt.get("agentRuntimeName") or rt.get("agentRuntimeId", "unknown")
+        net = rt.get("networkConfiguration") or {}
+        if str(net.get("networkMode", "PUBLIC")).upper() != "VPC":
+            continue
+        cfg = net.get("networkModeConfig") or {}
+        subnets = list(cfg.get("subnets") or [])
+        sgs = list(cfg.get("securityGroups") or [])
+        rts, rt_err = _safe_call(
+            ec2.describe_route_tables,
+            Filters=[{"Name": "association.subnet-id", "Values": subnets}],
+        )
+        if rt_err:
+            egress_unknown.append(f"{name}: {rt_err}")
+            continue
+        associated: set[str] = set()
+        default_route = False
+        for table in (rts or {}).get("RouteTables", []):
+            for assoc in table.get("Associations", []):
+                if assoc.get("SubnetId"):
+                    associated.add(str(assoc["SubnetId"]))
+            for route in table.get("Routes", []):
+                dest = route.get("DestinationCidrBlock") or route.get("DestinationIpv6CidrBlock")
+                target = str(route.get("GatewayId") or route.get("NatGatewayId") or "")
+                if dest in ("0.0.0.0/0", "::/0") and target.startswith(("igw-", "nat-")):
+                    default_route = True
+        unassociated = sorted(set(subnets) - associated)
+        sg_resp, sg_err = _safe_call(ec2.describe_security_groups, GroupIds=sgs)
+        if sg_err:
+            egress_unknown.append(f"{name}: {sg_err}")
+            continue
+        sg_open = False
+        for sg in (sg_resp or {}).get("SecurityGroups", []):
+            for perm in sg.get("IpPermissionsEgress", []):
+                anywhere = any(
+                    r.get("CidrIp") == "0.0.0.0/0" for r in perm.get("IpRanges", [])
+                ) or any(r.get("CidrIpv6") == "::/0" for r in perm.get("Ipv6Ranges", []))
+                if anywhere and str(perm.get("IpProtocol")) == "-1":
+                    sg_open = True
+        if default_route and sg_open:
+            open_egress.append(f"{name}(default route to internet/NAT and all-open security group)")
+        elif unassociated:
+            egress_unknown.append(f"{name}: subnets on the VPC main route table {unassociated}")
+
+    if open_egress:
+        eg_status: Any = "fail"
+        eg_sev: Any = "high"
+    elif egress_unknown:
+        eg_status, eg_sev = "warn", "low"
+    else:
+        eg_status, eg_sev = "pass", "info"
+    findings.append(
+        make_finding(
+            "runtime-no-general-egress",
+            "Runtimes have no general internet egress; data leaves only through approved paths",
+            eg_status,
+            eg_sev,
+            ["MAP 4.2", "MANAGE 1.3"],
+            f"open_egress={open_egress}"
+            + (f", not_evaluated={egress_unknown}" if egress_unknown else ""),
+        )
+    )
+
     return attach_rmf(
         {
             "checks": {
                 "vpc_runtimes": vpc_runtimes,
                 "public_runtimes": public_runtimes,
+                "runtimes_with_general_egress": open_egress,
                 "memories_missing_cmk": no_cmk,
                 "kms_rotation_disabled": no_rotation,
                 "memories_excessive_ttl": excessive_ttl,
@@ -565,6 +933,7 @@ def _assess_safety_guardrails_and_evals(aws: AwsClients) -> dict[str, Any]:
 def _assess_audit_and_killswitch(
     aws: AwsClients,
     gateways: list[dict[str, Any]],
+    runtime_role_docs: RoleDocs,
 ) -> dict[str, Any]:
     findings: list[dict[str, Any]] = []
     ct = aws.client("cloudtrail")
@@ -616,9 +985,56 @@ def _assess_audit_and_killswitch(
         )
     )
 
+    # Gateway data events (tool calls with identity) are off by default in CloudTrail.
+    data_event_trails: list[str] = []
+    for tname in active_trails:
+        sel, sel_err = _safe_call(ct.get_event_selectors, TrailName=tname)
+        if sel_err:
+            continue
+        for adv in (sel or {}).get("AdvancedEventSelectors", []):
+            fields = {
+                str(fs.get("Field")): [str(v) for v in fs.get("Equals", [])]
+                for fs in adv.get("FieldSelectors", [])
+            }
+            if GATEWAY_DATA_EVENT_RESOURCE_TYPE in fields.get(
+                "resources.type", []
+            ) and "Data" in fields.get("eventCategory", []):
+                data_event_trails.append(tname)
+    de_ok = bool(data_event_trails) or not gateways
+    findings.append(
+        make_finding(
+            "gateway-data-events-logged",
+            "CloudTrail records AgentCore Gateway data events (tool calls), which are off "
+            "by default",
+            "pass" if de_ok else "warn",
+            "info" if de_ok else "medium",
+            ["MEASURE 2.8", "MANAGE 4.1"],
+            f"trails_with_gateway_data_events={data_event_trails}, gateways={len(gateways)}",
+        )
+    )
+
+    # Agent code holds the execution role's credentials; if that role can write logs or
+    # traces, the agent (or injected code) can append to its own record.
+    telemetry_writers = _roles_allowing(runtime_role_docs, TELEMETRY_WRITE_ACTIONS)
+    tw_ok = not telemetry_writers
+    findings.append(
+        make_finding(
+            "execution-role-cannot-write-telemetry",
+            "Runtime execution roles cannot append to logs or traces; the audit record is "
+            "written outside the agent's credentials",
+            "pass" if tw_ok else "warn",
+            "info" if tw_ok else "medium",
+            ["MEASURE 2.8", "MANAGE 4.1"],
+            f"telemetry_write_grants={telemetry_writers} (platform logging may require some "
+            "of these; keep an authoritative copy the role cannot write)",
+        )
+    )
+
     return attach_rmf(
         {
             "checks": {
+                "trails_with_gateway_data_events": data_event_trails,
+                "execution_roles_with_telemetry_write": telemetry_writers,
                 "active_trails": active_trails,
                 "validated_multi_region_trails": validated_trails,
                 "enforcing_killswitch_gateways": enforcing_gws,
@@ -661,32 +1077,56 @@ def assess_account(aws: AwsClients, region: str) -> dict[str, Any]:
         inner = (detail or {}).get("memory", detail) if not err else {}
         memories.append({**m, **(inner or {})})
 
+    runtime_role_docs, _ = _collect_role_policy_docs(aws, _runtime_role_arns(runtimes))
+
     domains = {
         "1_inventory_and_supply_chain": _assess_inventory_and_supply_chain(
             runtimes, gateways, memories, policy_engines
         ),
-        "2_identity_and_credentials": _assess_identity_and_credentials(aws, runtimes, gateways),
-        "3_tool_gating_and_policy": _assess_tool_gating_and_policy(gateways, policy_engines),
+        "2_identity_and_credentials": _assess_identity_and_credentials(
+            aws, runtimes, gateways, runtime_role_docs
+        ),
+        "3_tool_gating_and_policy": _assess_tool_gating_and_policy(
+            aws, runtimes, gateways, policy_engines
+        ),
         "4_isolation_network_and_memory": _assess_isolation_network_and_memory(
             aws, runtimes, memories
         ),
         "5_safety_guardrails_and_evals": _assess_safety_guardrails_and_evals(aws),
-        "6_audit_and_killswitch": _assess_audit_and_killswitch(aws, gateways),
+        "6_audit_and_killswitch": _assess_audit_and_killswitch(
+            aws, gateways, runtime_role_docs
+        ),
     }
+
+    all_findings: list[dict[str, Any]] = []
+    for payload in domains.values():
+        for f in payload["findings"]:
+            f["control_id"] = FINDING_CONTROLS[f["id"]]
+            all_findings.append(f)
 
     rmf = rollup_domains(domains)
     overall_compliant = all(bool(d.get("compliant", True)) for d in domains.values())
     return {
         "ok": True,
+        "schema_version": SCHEMA_VERSION,
         "task": "assess-agentcore-posture",
         "assessor": "security-sonar-agentcore-assessor",
+        "control_catalog": {"name": CATALOG_NAME, "version": CATALOG_VERSION},
         "account_id": account_id,
         "region": region,
         "overall_compliant": overall_compliant,
+        "controls": rollup_controls(all_findings),
         "nist_ai_rmf_summary": rmf,
         "domains": domains,
         "timings_s": {"collect": round(time.monotonic() - t0, 2)},
     }
 
 
-__all__ = ["AwsClients", "BotoSessionAdapter", "assess_account", "summarize_rmf"]
+__all__ = [
+    "FINDING_CONTROLS",
+    "SCHEMA_VERSION",
+    "AwsClients",
+    "BotoSessionAdapter",
+    "assess_account",
+    "summarize_rmf",
+]

@@ -13,6 +13,9 @@
         "bedrock-agentcore:GetPolicyEngine",
         "bedrock-agentcore:ListMemories",
         "bedrock-agentcore:GetMemory",
+        "bedrock-agentcore:ListGatewayTargets",
+        "bedrock-agentcore:GetGatewayTarget",
+        "bedrock-agentcore:GetResourcePolicy",
         "bedrock:ListGuardrails",
         "bedrock:GetGuardrail",
         "iam:ListAttachedRolePolicies",
@@ -20,9 +23,13 @@
         "iam:GetPolicy",
         "iam:GetPolicyVersion",
         "iam:GetRolePolicy",
+        "iam:ListEntitiesForPolicy",
         "kms:GetKeyRotationStatus",
         "cloudtrail:DescribeTrails",
         "cloudtrail:GetTrailStatus",
+        "cloudtrail:GetEventSelectors",
+        "ec2:DescribeRouteTables",
+        "ec2:DescribeSecurityGroups",
         "sts:GetCallerIdentity"
       ],
       "Resource": "*"

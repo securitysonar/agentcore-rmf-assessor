@@ -32,7 +32,17 @@ class DemoAwsClients:
             return _FakeBedrock(hardened=hardened)
         if service_name == "cloudtrail":
             return _FakeCloudTrail(hardened=hardened)
+        if service_name == "ec2":
+            return _FakeEc2(hardened=hardened)
         raise KeyError(f"unexpected service {service_name}")
+
+
+class ResourceNotFoundException(Exception):  # noqa: N818 - mirrors the AWS error code name
+    """Stands in for the AWS error raised when a resource has no policy attached."""
+
+
+_RUNTIME_ARN = "arn:aws:bedrock-agentcore:us-east-1:111122223333:runtime/rt-secops-01"
+_GATEWAY_ARN = "arn:aws:bedrock-agentcore:us-east-1:111122223333:gateway/gw-mcp-01"
 
 
 class _FakeSts:
@@ -59,6 +69,7 @@ class _FakeAgentCore:
         if self._hardened:
             return {
                 "agentRuntimeId": agentRuntimeId,
+                "agentRuntimeArn": _RUNTIME_ARN,
                 "roleArn": "arn:aws:iam::111122223333:role/AgentCoreScopedRole",
                 "agentRuntimeArtifact": {
                     "containerConfiguration": {
@@ -78,11 +89,15 @@ class _FakeAgentCore:
                     "customJWTAuthorizer": {
                         "discoveryUrl": "https://cognito-idp.us-east-1.amazonaws.com/pool/.well-known/openid-configuration",
                         "allowedAudience": ["agentcore"],
+                        "allowedWorkloadConfiguration": {
+                            "hostingEnvironments": [{"arn": _GATEWAY_ARN}]
+                        },
                     }
                 },
             }
         return {
             "agentRuntimeId": agentRuntimeId,
+            "agentRuntimeArn": _RUNTIME_ARN,
             "roleArn": "arn:aws:iam::111122223333:role/AgentCoreDemoAdminRole",
             "agentRuntimeArtifact": {
                 "containerConfiguration": {
@@ -123,6 +138,21 @@ class _FakeAgentCore:
                 "mode": "LOG_ONLY",
             },
         }
+
+    def list_gateway_targets(self, **_kw: Any) -> dict[str, Any]:
+        return {"items": [{"targetId": "tgt-01", "name": "claims-api"}]}
+
+    def get_gateway_target(self, gatewayIdentifier: str, targetId: str) -> dict[str, Any]:
+        cred_type = "OAUTH" if self._hardened else "JWT_PASSTHROUGH"
+        return {
+            "gatewayArn": _GATEWAY_ARN,
+            "targetId": targetId,
+            "name": "claims-api",
+            "credentialProviderConfigurations": [{"credentialProviderType": cred_type}],
+        }
+
+    def get_resource_policy(self, resourceArn: str) -> dict[str, Any]:
+        raise ResourceNotFoundException(f"no resource policy for {resourceArn}")
 
     def list_policy_engines(self, **_kw: Any) -> dict[str, Any]:
         return {
@@ -180,6 +210,12 @@ class _FakeIam:
         return {"Policy": {"DefaultVersionId": "v1"}}
 
     def get_policy_version(self, PolicyArn: str, VersionId: str) -> dict[str, Any]:
+        if PolicyArn.endswith(":policy/AdministratorAccess"):
+            return {
+                "PolicyVersion": {
+                    "Document": {"Statement": [{"Effect": "Allow", "Action": "*", "Resource": "*"}]}
+                }
+            }
         return {
             "PolicyVersion": {
                 "Document": {
@@ -196,6 +232,15 @@ class _FakeIam:
 
     def list_role_policies(self, RoleName: str) -> dict[str, Any]:
         return {"PolicyNames": []}
+
+    def list_entities_for_policy(self, PolicyArn: str) -> dict[str, Any]:
+        if self._hardened:
+            return {"PolicyRoles": [], "PolicyUsers": [], "PolicyGroups": []}
+        return {
+            "PolicyRoles": [{"RoleName": "AgentCoreDevConsoleRole"}],
+            "PolicyUsers": [],
+            "PolicyGroups": [],
+        }
 
 
 class _FakeKms:
@@ -257,6 +302,55 @@ class _FakeCloudTrail:
     def get_trail_status(self, Name: str) -> dict[str, Any]:
         return {"IsLogging": True}
 
+    def get_event_selectors(self, TrailName: str) -> dict[str, Any]:
+        if not self._hardened:
+            return {"EventSelectors": [{"ReadWriteType": "All", "IncludeManagementEvents": True}]}
+        return {
+            "AdvancedEventSelectors": [
+                {
+                    "Name": "GatewayDataEvents",
+                    "FieldSelectors": [
+                        {"Field": "eventCategory", "Equals": ["Data"]},
+                        {"Field": "resources.type", "Equals": ["AWS::BedrockAgentCore::Gateway"]},
+                    ],
+                }
+            ]
+        }
+
+
+class _FakeEc2:
+    """Only consulted for VPC-mode runtimes (the hardened demo)."""
+
+    def __init__(self, hardened: bool) -> None:
+        self._hardened = hardened
+
+    def describe_route_tables(self, **_kw: Any) -> dict[str, Any]:
+        return {
+            "RouteTables": [
+                {
+                    "Associations": [{"SubnetId": "subnet-01"}, {"SubnetId": "subnet-02"}],
+                    "Routes": [{"DestinationCidrBlock": "10.0.0.0/16", "GatewayId": "local"}],
+                }
+            ]
+        }
+
+    def describe_security_groups(self, **_kw: Any) -> dict[str, Any]:
+        return {
+            "SecurityGroups": [
+                {
+                    "GroupId": "sg-01",
+                    "IpPermissionsEgress": [
+                        {
+                            "IpProtocol": "tcp",
+                            "FromPort": 443,
+                            "ToPort": 443,
+                            "IpRanges": [{"CidrIp": "10.0.0.0/16"}],
+                        }
+                    ],
+                }
+            ]
+        }
+
 
 def render_html_report(result: dict[str, Any]) -> str:
     """Render a self-contained Security Sonar NIST AI RMF 1.0 HTML scorecard."""
@@ -270,13 +364,25 @@ def render_html_report(result: dict[str, Any]) -> str:
             )
             st = html.escape(str(f["status"]))
             rows.append(
-                f"<tr><td>{html.escape(dname)}</td>"
+                f"<tr><td><code>{html.escape(str(f.get('control_id', '')))}</code></td>"
+                f"<td>{html.escape(dname)}</td>"
                 f"<td><code>{html.escape(f['id'])}</code></td>"
                 f"<td>{html.escape(f['title'])}</td>"
                 f'<td><span class="st {st}">{st.upper()}</span></td>'
                 f"<td>{tags}</td>"
                 f"<td><code>{html.escape(f['evidence'])}</code></td></tr>"
             )
+    control_rows: list[str] = []
+    for ctl in result.get("controls", []):
+        cst = html.escape(str(ctl["status"]))
+        manual = "<br>".join(html.escape(m) for m in ctl.get("manual_checks", []))
+        control_rows.append(
+            f"<tr><td><code>{html.escape(ctl['id'])}</code></td>"
+            f"<td>{html.escape(ctl['title'])}</td>"
+            f'<td><span class="st {cst}">{cst.upper().replace("_", " ")}</span></td>'
+            f"<td>{html.escape(ctl['assessment'])}</td>"
+            f"<td>{manual}</td></tr>"
+        )
     acct = html.escape(str(result["account_id"]))
     reg = html.escape(str(result["region"]))
     comp = result["overall_compliant"]
@@ -300,6 +406,8 @@ th{{background:#f1f5f9;font-size:.76rem;text-transform:uppercase}}
 .st.pass{{background:#dcfce7;color:#166534}}
 .st.warn{{background:#fef3c7;color:#92400e}}
 .st.fail{{background:#fee2e2;color:#991b1b}}
+.st.not_assessed,.st.needs_code_review{{background:#e2e8f0;color:#334155}}
+h2{{margin:26px 0 10px;font-size:1.1rem}}
 .tag{{display:inline-block;background:#eff6ff;color:#1e40af;padding:2px 7px;
   border-radius:999px;font-size:.72rem;font-weight:600;margin:1px}}
 code{{font-size:.82em;background:#f1f5f9;padding:1px 4px;border-radius:4px}}
@@ -312,8 +420,15 @@ code{{font-size:.82em;background:#f1f5f9;padding:1px 4px;border-radius:4px}}
   <div class="card"><div>WARN</div><div class="n warn">{totals["warn"]}</div></div>
   <div class="card"><div>FAIL</div><div class="n fail">{totals["fail"]}</div></div>
 </div>
+<h2>Controls ({html.escape(str(result.get("control_catalog", {}).get("name", "")))}
+  v{html.escape(str(result.get("control_catalog", {}).get("version", "")))})</h2>
 <table><thead><tr>
-  <th>Domain</th><th>Finding ID</th><th>Control</th>
+  <th>Control</th><th>Question</th><th>Status</th><th>Assessment</th><th>Verify by hand</th>
+</tr></thead>
+<tbody>{"".join(control_rows)}</tbody></table>
+<h2>Findings</h2>
+<table><thead><tr>
+  <th>Control</th><th>Domain</th><th>Finding ID</th><th>Check</th>
   <th>Status</th><th>NIST AI RMF 1.0</th><th>Evidence</th>
 </tr></thead>
 <tbody>{"".join(rows)}</tbody></table></body></html>"""
