@@ -5,6 +5,8 @@ Each control is one of the fifteen questions in the Security Sonar brief
 written so the same control IDs apply to any agent platform. Platform providers
 (AgentCore today) map their findings onto these IDs.
 
+Control IDs use the prefix SSC (Security Sonar Control): SSC-01 to SSC-15.
+
 Control IDs are stable: published reports and articles cite them. Add controls
 with new IDs; never renumber. Bump CATALOG_VERSION on any change to a control's
 meaning.
