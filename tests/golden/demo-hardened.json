@@ -3,7 +3,7 @@
   "assessor": "security-sonar-agentcore-assessor",
   "control_catalog": {
     "name": "Security Sonar Agent Platform Controls",
-    "version": "1.0"
+    "version": "1.1"
   },
   "controls": [
     {
@@ -14,7 +14,7 @@
       ],
       "id": "SSC-01",
       "manual_checks": [
-        "Each agent has a recorded autonomy level and a named human owner."
+        "Each agent has a recorded agency scope from the AWS Agentic AI Security Scoping Matrix (1 No Agency, 2 Prescribed Agency, 3 Supervised Agency, 4 Full Agency) and a named human owner."
       ],
       "nist_ai_rmf": [
         "GOVERN 1.6",
@@ -24,7 +24,7 @@
       "requires_manual_review": true,
       "rmf_function": "MAP",
       "status": "pass",
-      "title": "Inventory of every agent resource, with autonomy level and a named owner"
+      "title": "Inventory of every agent resource, with agency scope and a named owner"
     },
     {
       "assessment": "automated",

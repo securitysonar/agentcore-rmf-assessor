@@ -24,7 +24,7 @@ def _controls(res: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 def test_catalog_ids_are_stable_and_complete() -> None:
     assert [c["id"] for c in CONTROLS] == [f"SSC-{n:02d}" for n in range(1, 16)]
-    assert CATALOG_VERSION == "1.0"
+    assert CATALOG_VERSION == "1.1"
     assert SCHEMA_VERSION == "1.0"
     for c in CONTROLS:
         assert c["nist_ai_rmf"]

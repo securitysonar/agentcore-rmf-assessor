@@ -16,6 +16,11 @@ assessment:
   partial      - configuration checks decide part; manual_checks lists the rest
   code-review  - cannot be decided from configuration; needs code review
   manual       - not checked by the assessor; manual_checks lists what to verify
+
+versions:
+  1.0  2026-11-27  fifteen controls, one per brief question
+  1.1  2026-11-28  SSC-01 autonomy level is the agency scope from the AWS Agentic AI
+                   Security Scoping Matrix (AGENCY_SCOPES)
 """
 
 from __future__ import annotations
@@ -23,7 +28,16 @@ from __future__ import annotations
 from typing import Any, Literal
 
 CATALOG_NAME = "Security Sonar Agent Platform Controls"
-CATALOG_VERSION = "1.0"
+CATALOG_VERSION = "1.1"
+
+# AWS Agentic AI Security Scoping Matrix, scopes by level of agency and human oversight.
+# https://aws.amazon.com/ai/security/agentic-ai-scoping-matrix/ (read 2026-11-28)
+AGENCY_SCOPES: dict[int, str] = {
+    1: "No Agency",          # read-only; no change without explicit human action
+    2: "Prescribed Agency",  # recommends actions; human approval before each one
+    3: "Supervised Agency",  # acts on its own within predefined bounds once started
+    4: "Full Agency",        # self-initiating; minimal human oversight
+}
 
 Assessment = Literal["automated", "partial", "code-review", "manual"]
 
@@ -31,10 +45,14 @@ CONTROLS: list[dict[str, Any]] = [
     {
         "id": "SSC-01",
         "rmf_function": "MAP",
-        "title": "Inventory of every agent resource, with autonomy level and a named owner",
+        "title": "Inventory of every agent resource, with agency scope and a named owner",
         "nist_ai_rmf": ["GOVERN 1.6", "MAP 1.1", "MAP 1.5"],
         "assessment": "partial",
-        "manual_checks": ["Each agent has a recorded autonomy level and a named human owner."],
+        "manual_checks": [
+            "Each agent has a recorded agency scope from the AWS Agentic AI Security Scoping "
+            "Matrix (1 No Agency, 2 Prescribed Agency, 3 Supervised Agency, 4 Full Agency) "
+            "and a named human owner.",
+        ],
     },
     {
         "id": "SSC-02",
