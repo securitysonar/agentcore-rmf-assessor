@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from agentcore_assessor.assessor import AwsClients, BotoSessionAdapter, assess_account
+from agentcore_assessor.review import ReviewError, apply_review, load_review
 
 
 class DemoAwsClients:
@@ -376,6 +377,13 @@ def render_html_report(result: dict[str, Any]) -> str:
     for ctl in result.get("controls", []):
         cst = html.escape(str(ctl["status"]))
         manual = "<br>".join(html.escape(m) for m in ctl.get("manual_checks", []))
+        rev = ctl.get("review")
+        if rev:
+            rst = html.escape(rev["status"])
+            manual += (
+                f'<div class="review"><span class="st {rst}">REVIEW: {rst.upper()}</span> '
+                f"{html.escape(rev['evidence'])}</div>"
+            )
         control_rows.append(
             f"<tr><td><code>{html.escape(ctl['id'])}</code></td>"
             f"<td>{html.escape(ctl['title'])}</td>"
@@ -383,6 +391,18 @@ def render_html_report(result: dict[str, Any]) -> str:
             f"<td>{html.escape(ctl['assessment'])}</td>"
             f"<td>{manual}</td></tr>"
         )
+    review_meta = ""
+    if result.get("review"):
+        r = result["review"]
+        review_meta = (
+            f'<div class="meta">Reviewed by {html.escape(r["reviewer"])} on '
+            f"{html.escape(r['reviewed_at'])} · Scope: {html.escape(r['scope'])} · "
+            f"Controls reviewed: {html.escape(', '.join(r['reviewed_controls']))}</div>"
+        )
+    ctl_counts = {
+        k: sum(1 for c in result.get("controls", []) if c["status"] == k)
+        for k in ("pass", "warn", "fail")
+    }
     acct = html.escape(str(result["account_id"]))
     reg = html.escape(str(result["region"]))
     comp = result["overall_compliant"]
@@ -408,6 +428,7 @@ th{{background:#f1f5f9;font-size:.76rem;text-transform:uppercase}}
 .st.fail{{background:#fee2e2;color:#991b1b}}
 .st.not_assessed,.st.needs_code_review{{background:#e2e8f0;color:#334155}}
 h2{{margin:26px 0 10px;font-size:1.1rem}}
+.review{{margin-top:8px;padding-top:8px;border-top:1px dashed #e2e8f0}}
 .tag{{display:inline-block;background:#eff6ff;color:#1e40af;padding:2px 7px;
   border-radius:999px;font-size:.72rem;font-weight:600;margin:1px}}
 code{{font-size:.82em;background:#f1f5f9;padding:1px 4px;border-radius:4px}}
@@ -415,10 +436,16 @@ code{{font-size:.82em;background:#f1f5f9;padding:1px 4px;border-radius:4px}}
 <h1>Security Sonar · AWS Bedrock AgentCore NIST AI RMF 1.0 Assessment</h1>
 <div class="meta">Account: <code>{acct}</code> · Region: <code>{reg}</code> ·
   Overall Compliant: <strong>{comp}</strong></div>
+{review_meta}
 <div class="cards">
-  <div class="card"><div>PASS</div><div class="n pass">{totals["pass"]}</div></div>
-  <div class="card"><div>WARN</div><div class="n warn">{totals["warn"]}</div></div>
-  <div class="card"><div>FAIL</div><div class="n fail">{totals["fail"]}</div></div>
+  <div class="card"><div>CONTROLS PASS</div><div class="n pass">{ctl_counts["pass"]}</div></div>
+  <div class="card"><div>CONTROLS WARN</div><div class="n warn">{ctl_counts["warn"]}</div></div>
+  <div class="card"><div>CONTROLS FAIL</div><div class="n fail">{ctl_counts["fail"]}</div></div>
+</div>
+<div class="cards">
+  <div class="card"><div>FINDINGS PASS</div><div class="n pass">{totals["pass"]}</div></div>
+  <div class="card"><div>FINDINGS WARN</div><div class="n warn">{totals["warn"]}</div></div>
+  <div class="card"><div>FINDINGS FAIL</div><div class="n fail">{totals["fail"]}</div></div>
 </div>
 <h2>Controls ({html.escape(str(result.get("control_catalog", {}).get("name", "")))}
   v{html.escape(str(result.get("control_catalog", {}).get("version", "")))})</h2>
@@ -453,7 +480,20 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Optional path to write a self-contained Security Sonar HTML scorecard",
     )
+    parser.add_argument(
+        "--review",
+        type=Path,
+        default=None,
+        help="Optional JSON file of reviewer results for code-review and manual checks",
+    )
     args = parser.parse_args(argv)
+
+    review = None
+    if args.review is not None:
+        try:
+            review = load_review(args.review)
+        except ReviewError as e:
+            parser.error(str(e))
 
     aws: AwsClients = (
         DemoAwsClients(hardened=(args.demo == "hardened"))
@@ -461,6 +501,8 @@ def main(argv: list[str] | None = None) -> int:
         else BotoSessionAdapter(region=args.region, profile=args.profile)
     )
     result = assess_account(aws, region=args.region)
+    if review is not None:
+        result = apply_review(result, review)
     if args.html_report is not None:
         args.html_report.write_text(render_html_report(result), encoding="utf-8")
     json.dump(result, sys.stdout, indent=2)
