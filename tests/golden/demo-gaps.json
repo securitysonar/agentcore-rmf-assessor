@@ -474,7 +474,7 @@
           ],
           "severity": "high",
           "status": "fail",
-          "title": "AgentCore IAM execution roles avoid AdministratorAccess and wildcard *:* policies"
+          "title": "AgentCore IAM execution roles avoid AdministratorAccess, wildcard *:*, and service-wide service:* grants on all resources"
         },
         {
           "control_id": "SSC-05",
@@ -1212,7 +1212,7 @@
         ],
         "severity": "high",
         "status": "fail",
-        "title": "AgentCore IAM execution roles avoid AdministratorAccess and wildcard *:* policies"
+        "title": "AgentCore IAM execution roles avoid AdministratorAccess, wildcard *:*, and service-wide service:* grants on all resources"
       },
       {
         "control_id": "SSC-05",
