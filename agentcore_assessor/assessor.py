@@ -143,6 +143,28 @@ def _policy_has_wildcard_admin(doc: dict[str, Any]) -> bool:
     return False
 
 
+def _policy_service_wildcards(doc: dict[str, Any]) -> list[str]:
+    """Service-wide grants (``service:*``) on ``Resource: "*"`` in Allow statements.
+
+    These are what AWS-managed ``*FullAccess`` policies grant (``bedrock:*``,
+    ``logs:*``, ...): not account admin, but every action of a service on every
+    resource, which is the blast radius SSC-08 asks about.
+    """
+    stmts = doc.get("Statement", [])
+    if isinstance(stmts, dict):
+        stmts = [stmts]
+    found: list[str] = []
+    for st in stmts:
+        if not isinstance(st, dict) or st.get("Effect") != "Allow":
+            continue
+        if "*" not in _as_list(st.get("Resource", [])):
+            continue
+        for a in _as_list(st.get("Action", [])):
+            if isinstance(a, str) and a.endswith(":*") and a not in found:
+                found.append(a)
+    return found
+
+
 def _as_list(value: Any) -> list[Any]:
     if value is None:
         return []
@@ -386,7 +408,7 @@ def _assess_identity_and_credentials(
         )
     )
 
-    # 3. Check IAM execution roles for wildcard AdministratorAccess / *:*
+    # 3. Check IAM execution roles for AdministratorAccess, *:*, and service-wide svc:*
     role_arns = sorted(
         {
             str(r["roleArn"])
@@ -419,6 +441,9 @@ def _assess_identity_and_credentials(
                     doc = pv.get("PolicyVersion", {}).get("Document", {})
                     if isinstance(doc, dict) and _policy_has_wildcard_admin(doc):
                         overprivileged.append(f"{role_name}({pol.get('PolicyName')}:*:*)")
+                    elif isinstance(doc, dict):
+                        for a in _policy_service_wildcards(doc):
+                            overprivileged.append(f"{role_name}({pol.get('PolicyName')}:{a})")
 
         inline, in_err = _safe_call(iam.list_role_policies, RoleName=role_name)
         if not in_err and inline:
@@ -428,12 +453,16 @@ def _assess_identity_and_credentials(
                     doc = rp.get("PolicyDocument", {})
                     if isinstance(doc, dict) and _policy_has_wildcard_admin(doc):
                         overprivileged.append(f"{role_name}(inline:{pname}:*:*)")
+                    elif isinstance(doc, dict):
+                        for a in _policy_service_wildcards(doc):
+                            overprivileged.append(f"{role_name}(inline:{pname}:{a})")
 
     iam_status: Any = "fail" if overprivileged else ("warn" if iam_errors else "pass")
     findings.append(
         make_finding(
             "iam-execution-roles-least-privilege",
-            "AgentCore IAM execution roles avoid AdministratorAccess and wildcard *:* policies",
+            "AgentCore IAM execution roles avoid AdministratorAccess, wildcard *:*, and "
+            "service-wide service:* grants on all resources",
             iam_status,
             "high" if overprivileged else ("low" if iam_errors else "info"),
             ["GOVERN 2.1", "MAP 4.2", "MANAGE 1.3"],
