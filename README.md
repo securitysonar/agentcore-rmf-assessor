@@ -59,6 +59,36 @@ Control IDs are stable and cited in published reports: add new IDs, never renumb
 | SSC-14 An audit record the agent cannot write | partial | `cloudtrail-multi-region-validated`, `gateway-data-events-logged`, `execution-role-cannot-write-telemetry` |
 | SSC-15 Kill switch on every path | partial | `killswitch-deterministic-cedar-gate` |
 
+`iam-execution-roles-least-privilege` fails on `AdministratorAccess`, `PowerUserAccess`,
+`*:*`, and any service-wide `service:*` grant on `Resource: "*"` (what AWS-managed
+`*FullAccess` policies grant).
+
+## Reviewer results (`--review`)
+
+Code-review and manual checks are answered by a person, then fed back in so the scorecard is
+regenerated from recorded evidence rather than edited by hand:
+
+```bash
+uv run agentcore-assess --region us-east-2 --profile client-readonly \
+  --review client-review.json --html-report client-agentcore-rmf.html
+```
+
+```json
+{
+  "reviewer": "Name, firm",
+  "reviewed_at": "2026-12-01",
+  "scope": "runtime, version, image digest, source revision reviewed",
+  "controls": {
+    "SSC-04": {"status": "fail", "evidence": "what was read and what it showed"}
+  }
+}
+```
+
+A reviewed control's status is the worse of its automated status and the reviewer's, so a
+review can lower a control but never hide an automated failure. A reviewer `fail` sets
+`overall_compliant: false`. Reviewed controls carry `review` and `automated_status`; the result
+carries a top-level `review` block. Without `--review` the output is unchanged.
+
 IAM checks that read policy documents (`user-id-delegation-restricted`,
 `execution-role-cannot-write-telemetry`) use a simplified evaluation that ignores `Resource`
 and `Condition`, so a match means "review this grant", not proof of access.
