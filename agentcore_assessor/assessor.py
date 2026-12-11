@@ -27,6 +27,11 @@ SECRET_ENV_VAL_RE = re.compile(
     r"(AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|sk-ant-[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9_-]{20,}|"
     r"AIza[0-9A-Za-z_-]{35}|-----BEGIN [A-Z ]*PRIVATE KEY-----)"
 )
+# Names that describe where or how to check a token, not a credential: a secret-like
+# name with one of these suffixes is flagged only if its value looks like a secret.
+NON_SECRET_ENV_SUFFIX_RE = re.compile(
+    r"(?i)_(url|uri|endpoint|issuer|audience|header|ttl|lifetime|use|type)$"
+)
 MAX_RECOMMENDED_MEMORY_DAYS = 90
 
 # AWS managed policy that grants GetWorkloadAccessTokenForUserId among broad permissions
@@ -95,6 +100,21 @@ class BotoSessionAdapter:
         if service_name not in self._clients:
             self._clients[service_name] = self._session.client(service_name)
         return self._clients[service_name]
+
+
+def _norm(name: str) -> str:
+    return name.lower().replace("-", "_")
+
+
+def in_scope(name: str | None, scope: str | None) -> bool:
+    """True when no scope is set, or the resource name starts with it.
+
+    Hyphens and underscores compare equal, because AgentCore runtime names
+    can't contain hyphens while gateway names usually do.
+    """
+    if not scope:
+        return True
+    return bool(name) and _norm(str(name)).startswith(_norm(scope))
 
 
 def _paginate_list(
@@ -356,7 +376,10 @@ def _assess_identity_and_credentials(
         name = rt.get("agentRuntimeName") or rt.get("agentRuntimeId", "unknown")
         env = rt.get("environmentVariables") or {}
         for k, v in env.items():
-            if SECRET_ENV_KEY_RE.search(str(k)) or SECRET_ENV_VAL_RE.search(str(v)):
+            secret_name = SECRET_ENV_KEY_RE.search(str(k)) and not NON_SECRET_ENV_SUFFIX_RE.search(
+                str(k)
+            )
+            if secret_name or SECRET_ENV_VAL_RE.search(str(v)):
                 secret_leaks.append(f"{name}:{k}")
 
     env_ok = len(secret_leaks) == 0
@@ -877,12 +900,14 @@ def _assess_isolation_network_and_memory(
     )
 
 
-def _assess_safety_guardrails_and_evals(aws: AwsClients) -> dict[str, Any]:
+def _assess_safety_guardrails_and_evals(
+    aws: AwsClients, scope: str | None = None
+) -> dict[str, Any]:
     findings: list[dict[str, Any]] = []
     bedrock = aws.client("bedrock")
 
     raw_guardrails, gr_err = _safe_call(_paginate_list, bedrock.list_guardrails, "guardrails")
-    guardrails = raw_guardrails or []
+    guardrails = [g for g in raw_guardrails or [] if in_scope(g.get("name"), scope)]
 
     prompt_attack_blocking: list[str] = []
     pii_blocking: list[str] = []
@@ -944,9 +969,13 @@ def _assess_safety_guardrails_and_evals(aws: AwsClients) -> dict[str, Any]:
         )
     )
 
+    checks: dict[str, Any] = {}
+    if scope:
+        checks["guardrails_in_scope"] = [g.get("name") for g in guardrails]
     return attach_rmf(
         {
             "checks": {
+                **checks,
                 "guardrail_count": len(guardrails),
                 "has_guardrails": has_gr,
                 "prompt_attack_blocking": prompt_attack_blocking,
@@ -1074,8 +1103,14 @@ def _assess_audit_and_killswitch(
     )
 
 
-def assess_account(aws: AwsClients, region: str) -> dict[str, Any]:
-    """Run all 6 read-only AWS Bedrock AgentCore NIST AI RMF 1.0 domains."""
+def assess_account(aws: AwsClients, region: str, scope: str | None = None) -> dict[str, Any]:
+    """Run all 6 read-only AWS Bedrock AgentCore NIST AI RMF 1.0 domains.
+
+    ``scope`` limits the assessment to one workload in a shared account: only
+    runtimes, gateways, policy engines, memories and guardrails whose names
+    start with it are assessed. Account-level checks (CloudTrail, IAM holders
+    of broad managed policies) still cover the whole account.
+    """
     t0 = time.monotonic()
     sts = aws.client("sts")
     ident, _ = _safe_call(sts.get_caller_identity)
@@ -1084,24 +1119,27 @@ def assess_account(aws: AwsClients, region: str) -> dict[str, Any]:
     ac = aws.client("bedrock-agentcore-control")
 
     raw_runtimes, _ = _safe_call(_paginate_list, ac.list_agent_runtimes, "agentRuntimes")
+    raw_runtimes = [r for r in raw_runtimes or [] if in_scope(r.get("agentRuntimeName"), scope)]
     runtimes: list[dict[str, Any]] = []
-    for r in raw_runtimes or []:
+    for r in raw_runtimes:
         detail, err = _safe_call(ac.get_agent_runtime, agentRuntimeId=r["agentRuntimeId"])
         runtimes.append({**r, **(detail or {})} if not err else r)
 
     raw_gateways, _ = _safe_call(_paginate_list, ac.list_gateways, "items")
+    raw_gateways = [g for g in raw_gateways or [] if in_scope(g.get("name"), scope)]
     gateways: list[dict[str, Any]] = []
-    for g in raw_gateways or []:
+    for g in raw_gateways:
         detail, err = _safe_call(ac.get_gateway, gatewayIdentifier=g["gatewayId"])
         inner = (detail or {}).get("gateway", detail) if not err else {}
         gateways.append({**g, **(inner or {})})
 
     raw_engines, _ = _safe_call(_paginate_list, ac.list_policy_engines, "policyEngines")
-    policy_engines = raw_engines or []
+    policy_engines = [e for e in raw_engines or [] if in_scope(e.get("name"), scope)]
 
     raw_memories, _ = _safe_call(_paginate_list, ac.list_memories, "memories")
+    raw_memories = [m for m in raw_memories or [] if in_scope(m.get("name") or m.get("id"), scope)]
     memories: list[dict[str, Any]] = []
-    for m in raw_memories or []:
+    for m in raw_memories:
         detail, err = _safe_call(ac.get_memory, memoryId=m["id"])
         inner = (detail or {}).get("memory", detail) if not err else {}
         memories.append({**m, **(inner or {})})
@@ -1121,10 +1159,8 @@ def assess_account(aws: AwsClients, region: str) -> dict[str, Any]:
         "4_isolation_network_and_memory": _assess_isolation_network_and_memory(
             aws, runtimes, memories
         ),
-        "5_safety_guardrails_and_evals": _assess_safety_guardrails_and_evals(aws),
-        "6_audit_and_killswitch": _assess_audit_and_killswitch(
-            aws, gateways, runtime_role_docs
-        ),
+        "5_safety_guardrails_and_evals": _assess_safety_guardrails_and_evals(aws, scope),
+        "6_audit_and_killswitch": _assess_audit_and_killswitch(aws, gateways, runtime_role_docs),
     }
 
     all_findings: list[dict[str, Any]] = []
@@ -1135,7 +1171,7 @@ def assess_account(aws: AwsClients, region: str) -> dict[str, Any]:
 
     rmf = rollup_domains(domains)
     overall_compliant = all(bool(d.get("compliant", True)) for d in domains.values())
-    return {
+    result: dict[str, Any] = {
         "ok": True,
         "schema_version": SCHEMA_VERSION,
         "task": "assess-agentcore-posture",
@@ -1149,6 +1185,24 @@ def assess_account(aws: AwsClients, region: str) -> dict[str, Any]:
         "domains": domains,
         "timings_s": {"collect": round(time.monotonic() - t0, 2)},
     }
+    if scope:
+        result["scope"] = {
+            "name_prefix": scope,
+            "assessed": {
+                "runtimes": [r.get("agentRuntimeName") for r in runtimes],
+                "gateways": [g.get("name") for g in gateways],
+                "policy_engines": [e.get("name") for e in policy_engines],
+                "memories": [m.get("name") or m.get("id") for m in memories],
+                "guardrails": domains["5_safety_guardrails_and_evals"]["checks"][
+                    "guardrails_in_scope"
+                ],
+            },
+            "account_wide": [
+                "CloudTrail trails",
+                "IAM principals holding broad AgentCore managed policies",
+            ],
+        }
+    return result
 
 
 __all__ = [

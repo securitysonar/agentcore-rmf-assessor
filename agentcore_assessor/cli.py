@@ -405,6 +405,13 @@ def render_html_report(result: dict[str, Any]) -> str:
     }
     acct = html.escape(str(result["account_id"]))
     reg = html.escape(str(result["region"]))
+    scope = result.get("scope")
+    scope_meta = (
+        f" Scope: <code>{html.escape(str(scope['name_prefix']))}*</code> "
+        "(account-wide: CloudTrail, IAM) ·"
+        if scope
+        else ""
+    )
     comp = result["overall_compliant"]
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
@@ -434,7 +441,7 @@ h2{{margin:26px 0 10px;font-size:1.1rem}}
 code{{font-size:.82em;background:#f1f5f9;padding:1px 4px;border-radius:4px}}
 </style></head><body>
 <h1>Security Sonar · AWS Bedrock AgentCore NIST AI RMF 1.0 Assessment</h1>
-<div class="meta">Account: <code>{acct}</code> · Region: <code>{reg}</code> ·
+<div class="meta">Account: <code>{acct}</code> · Region: <code>{reg}</code> ·{scope_meta}
   Overall Compliant: <strong>{comp}</strong></div>
 {review_meta}
 <div class="cards">
@@ -469,6 +476,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--region", default="us-east-1", help="AWS region (default: us-east-1)")
     parser.add_argument("--profile", default=None, help="AWS CLI profile name")
     parser.add_argument(
+        "--scope",
+        default=None,
+        help="Assess only AgentCore resources and guardrails whose names start with this "
+        "prefix (one workload in a shared account); '-' and '_' compare equal",
+    )
+    parser.add_argument(
         "--demo",
         choices=["gaps", "hardened"],
         default=None,
@@ -500,7 +513,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.demo
         else BotoSessionAdapter(region=args.region, profile=args.profile)
     )
-    result = assess_account(aws, region=args.region)
+    result = assess_account(aws, region=args.region, scope=args.scope)
     if review is not None:
         result = apply_review(result, review)
     if args.html_report is not None:

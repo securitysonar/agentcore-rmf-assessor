@@ -62,3 +62,59 @@ def test_cli_demo_and_html_report(tmp_path: Path, capsys: object) -> None:
     parsed = json.loads(captured.out)
     assert parsed["task"] == "assess-agentcore-posture"
     assert parsed["overall_compliant"] is False
+
+
+def test_scope_matches_names_with_hyphens_or_underscores() -> None:
+    from agentcore_assessor.assessor import in_scope
+
+    assert in_scope("anything", None)
+    assert in_scope("claims_agent", "claims-agent")
+    assert in_scope("claims-agent-gateway", "claims_agent")
+    assert not in_scope("billing-gateway", "claims-agent")
+    assert not in_scope(None, "claims")
+
+
+def test_scope_assesses_only_named_resources(capsys: object) -> None:
+    unscoped = assess_account(DemoAwsClients(hardened=False), region="us-east-1")
+    assert "scope" not in unscoped
+
+    res = assess_account(DemoAwsClients(hardened=False), region="us-east-1", scope="claims")
+    assert res["scope"]["assessed"]["runtimes"] == ["claims-triage-agent"]
+    assert res["scope"]["assessed"]["gateways"] == ["claims-mcp-gateway"]
+    assert res["scope"]["assessed"]["guardrails"] == ["claims-guardrail"]
+
+    other = assess_account(DemoAwsClients(hardened=True), region="us-east-1", scope="billing")
+    assert other["scope"]["assessed"]["runtimes"] == []
+    assert other["scope"]["assessed"]["guardrails"] == []
+    # Another workload's guardrail doesn't count for this one.
+    by_id = {f["id"]: f for f in other["nist_ai_rmf_summary"]["non_passing_findings"]}
+    assert by_id["bedrock-guardrails-prompt-attack"]["status"] == "fail"
+
+
+def test_cli_scope_shows_in_html(tmp_path: Path, capsys: object) -> None:
+    report = tmp_path / "scoped.html"
+    main(["--demo", "hardened", "--scope", "claims", "--html-report", str(report)])
+    assert "Scope: <code>claims*</code>" in report.read_text()
+    _ = capsys.readouterr()  # type: ignore[attr-defined]
+
+
+def test_token_config_names_are_not_secrets_but_secret_values_are() -> None:
+    from agentcore_assessor.assessor import _assess_identity_and_credentials
+
+    class Iam:
+        def list_entities_for_policy(self, **_: object) -> dict:
+            return {}
+
+    class Aws:
+        def client(self, _: str) -> Iam:
+            return Iam()
+
+    def flagged(env: dict) -> list[str]:
+        rt = [{"agentRuntimeName": "rt", "environmentVariables": env}]
+        res = _assess_identity_and_credentials(Aws(), rt, [], {})
+        return res["checks"]["secret_env_leaks"]
+
+    assert flagged({"AUTH_TOKEN_ISSUER": "https://cognito-idp.example/pool",
+                    "AUTH_TOKEN_AUDIENCE": "client-id", "TOKEN_URL": "https://x"}) == []
+    assert flagged({"API_TOKEN": "x"}) == ["rt:API_TOKEN"]
+    assert flagged({"AUTH_TOKEN_ISSUER": "AKIAABCDEFGHIJKLMNOP"}) == ["rt:AUTH_TOKEN_ISSUER"]

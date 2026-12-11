@@ -20,6 +20,19 @@ uv run agentcore-assess --region us-east-1 --profile client-readonly \
   --html-report client-agentcore-rmf.html
 ```
 
+### One workload in a shared account (`--scope`)
+
+```bash
+uv run agentcore-assess --region us-east-2 --profile client-readonly \
+  --scope claims-agent --html-report claims-agent-rmf.html
+```
+
+Only runtimes, gateways, policy engines, memories and guardrails whose names start with the
+prefix are assessed (`-` and `_` compare equal, since runtime names can't contain hyphens), so
+another workload's guardrail can't pass a control for this one. CloudTrail and IAM holders of
+broad managed policies are still checked account-wide. The output gains a `scope` block listing
+what was assessed; without `--scope` it is unchanged.
+
 ## Client Onboarding (Least-Privilege Read-Only IAM)
 
 Attach [`iam/security-sonar-agentcore-readonly-policy.json`](iam/security-sonar-agentcore-readonly-policy.json)
